@@ -1,0 +1,125 @@
+# Lucknow: equity trading demo backend
+
+A small but realistic equity trading backend in Java 21: market data, an order management system (OMS)
+with pre-trade risk checks, a matching engine, live positions and P&L. Services talk over Kafka
+(Redpanda), store records in MongoDB, and Deephaven turns the event streams into live tables.
+
+```
+               REST (8090)
+ bots / UI ───────────────► OMS ──── exchange.commands ───► Matching engine
+                             ▲  │                               │    ▲
+                             │  └─ orders.events, executions    │    │
+                             │         │       │                │    │
+                exchange.reports ◄─────┼───────┼────────────────┘    │
+                             │         ▼       ▼                     │
+ Market data sim ── md.quotes ──► Deephaven (blotters, P&L)          │
+        │                                                            │
+        └───────────────────────────── md.quotes ────────────────────┘
+ MongoDB: securities, accounts, orders, executions
+```
+
+| Module | What it does |
+|---|---|
+| `common` | Event records, topic names, Kafka and MongoDB helpers, reference data (20 stocks, 4 accounts) |
+| `marketdata-sim` | Random-walk prices for every stock; publishes top-of-book quotes every 100 ms |
+| `oms` | REST API, order lifecycle, risk checks, cash and positions, kill switch; saves to MongoDB |
+| `matching-engine` | Order book per symbol with price-time priority, plus fills against the simulated market |
+| `bots` | Demo traffic: random orders and cancels through the REST API |
+| `deephaven/app.d` | Deephaven script with the live tables (loaded automatically at startup) |
+
+## How it works
+
+- **Order lifecycle**: `PENDING_NEW → NEW → PARTIALLY_FILLED → FILLED`, or `PENDING_CANCEL → CANCELLED`, or
+  `REJECTED`. The OMS publishes a full snapshot of the order to `orders.events` on every change.
+- **Risk checks** (in the OMS, before anything reaches the exchange): kill switch, known account and symbol,
+  lot and tick size, limit price within 10% of the market, max order size and value per account,
+  buying power (open buy orders reserve cash), and a max position per symbol.
+- **Matching**: an incoming order matches the better of (a) client orders resting on the book and
+  (b) "street" liquidity from the latest quote, which stands in for the rest of the market. The book
+  wins ties. Resting orders also fill when the quote moves through their price. An account never trades
+  with itself: the resting order is cancelled instead (self-trade prevention).
+- **Threading**: the OMS runs all state changes on one thread (HTTP requests use virtual threads and hand
+  work to it), and the matching engine is single-threaded. Neither needs locks.
+- **State is in memory.** On restart, each service starts empty and reads only new Kafka messages, so an
+  old order is never replayed. MongoDB and the Kafka topics keep the history.
+
+## Run it
+
+Needs the Docker stack in `~/docker/deephaven-stack` (Deephaven, Redpanda, MongoDB) running, Java 21 and Maven.
+
+```bash
+colima start deephaven
+```
+
+```bash
+cd ~/docker/deephaven-stack && docker compose up -d
+```
+
+```bash
+mvn -q package
+```
+
+```bash
+scripts/start.sh
+```
+
+`start.sh` starts the matching engine, OMS, market data simulator and bots in the background
+(logs in `logs/`). Use `scripts/start.sh --no-bots` for a quiet market, and `scripts/stop.sh` to stop.
+
+- OMS API: http://localhost:8090/api
+- Deephaven: http://localhost:10000/ide/ → **Panels**: `orders`, `open_orders`, `fills`, `positions`,
+  `pnl_by_account`, `quotes`, `quote_history`, `symbol_activity`, `rejected_orders`, `order_status_counts`
+- Redpanda Console (topics and messages): http://localhost:8080
+
+Environment variables (all optional): `KAFKA_BOOTSTRAP` (default `localhost:19092`), `MONGO_URI`
+(`mongodb://localhost:27017`), `MONGO_DB` (`lucknow`), `OMS_PORT` (`8090`), `TICK_MS` (`100`),
+`TIME_SCALE` (`300`, simulated seconds per real second), `BOT_RATE` (`20` orders/s), `OMS_URL`.
+
+## API
+
+| Method | Path | |
+|---|---|---|
+| POST | `/api/orders` | New order. 201 when accepted, 422 with `reason` when rejected by risk |
+| DELETE | `/api/orders/{id}` | Cancel (202; the order goes to `PENDING_CANCEL`, then `CANCELLED`) |
+| GET | `/api/orders/{id}` | One order |
+| GET | `/api/orders?account=&open=true&limit=200` | Orders, newest first |
+| GET | `/api/positions?account=` | Positions marked to the live mid |
+| GET | `/api/accounts` | Cash, buying power, equity, P&L and limits per account |
+| GET | `/api/quotes` · `/api/securities` | Latest quotes · securities master |
+| POST | `/api/admin/kill-switch` | `{"enabled": true}` blocks new orders and cancels all open ones |
+| GET | `/api/health` | Status, kill switch, open order count |
+
+```bash
+curl -s -XPOST localhost:8090/api/orders -d '{"account":"ACC-ALPHA","symbol":"AAPL","side":"BUY","qty":100,"limitPrice":228.50}'
+```
+
+```bash
+curl -s -XPOST localhost:8090/api/orders -d '{"account":"ACC-BETA","symbol":"MSFT","side":"SELL","qty":200}'
+```
+
+Order fields: `account`, `symbol`, `side` (`BUY`/`SELL`), `qty`, optional `limitPrice` (no price means
+`MARKET`), `type`, `tif` (`DAY`/`IOC`; market orders are always IOC), `clientOrderId`.
+
+Accounts: `ACC-ALPHA`, `ACC-BETA`, `ACC-GAMMA`, `BOT-MM` (seeded into MongoDB `lucknow.accounts`;
+edit limits there and restart the OMS).
+
+## Kafka topics
+
+All keyed by symbol, one partition each, JSON values.
+
+| Topic | Producer → consumer | Record |
+|---|---|---|
+| `md.quotes` | market data sim → OMS, engine, Deephaven | `Quote` |
+| `exchange.commands` | OMS → engine | `ExchangeCommand` (NEW / CANCEL) |
+| `exchange.reports` | engine → OMS | `ExchangeReport` (ACK / FILL / CANCELLED / REJECTED / CANCEL_REJECTED) |
+| `orders.events` | OMS → Deephaven | `OrderEvent` (full snapshot) |
+| `executions` | OMS → Deephaven | `Execution` |
+
+## Tests
+
+```bash
+mvn test
+```
+
+Covers matching (price-time priority, partial fills, street liquidity, quote-driven fills, cancels,
+self-trade prevention) and the OMS (routing, risk rejects, fills and positions, kill switch).
