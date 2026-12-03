@@ -4,6 +4,13 @@ A small but realistic equity trading backend in Java 21: market data, an order m
 with pre-trade risk checks, a matching engine, live positions and P&L. Services talk over Kafka
 (Redpanda), store records in MongoDB, and Deephaven turns the event streams into live tables.
 
+**Documentation**
+
+- [Architecture](docs/architecture.md): components, topics, order lifecycle, risk checks, matching rules,
+  threading and design decisions, with diagrams.
+- [Tutorial](docs/tutorial.md): set up and run everything step by step, place trades, follow events
+  through Redpanda, Deephaven and MongoDB, read the code path of an order, and extend the system.
+
 ```
                REST (8090)
  bots / UI ───────────────► OMS ──── exchange.commands ───► Matching engine
