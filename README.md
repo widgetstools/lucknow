@@ -25,7 +25,28 @@ with pre-trade risk checks, a matching engine, live positions and P&L. Services 
  MongoDB: securities, accounts, orders, executions
 ```
 
-| Module | What it does |
+## Repository layout
+
+```
+lucknow/
+├── server/                  Backend: everything that runs on the server side
+│   ├── pom.xml              Maven parent; lists the modules below
+│   ├── common/              Shared event types, topic names, Kafka/MongoDB helpers, reference data
+│   ├── marketdata-sim/      Market data simulator service
+│   ├── oms/                 Order management system service (REST API)
+│   ├── matching-engine/     Matching engine service
+│   ├── bots/                Demo order traffic
+│   ├── deephaven/app.d/     Deephaven script: live blotters, positions, P&L
+│   ├── scripts/             start.sh and stop.sh for the services
+│   └── logs/                Service logs and PIDs (created at run time, not in git)
+├── packages/                Reserved for client-side packages (empty for now)
+└── docs/                    Architecture guide and tutorial
+```
+
+Every backend command (`mvn`, `scripts/...`) runs from `server/`. Each Maven module follows the standard
+layout: `src/main/java` for code, `src/test/java` for tests, all under the `com.lucknow` package.
+
+| Module (in `server/`) | What it does |
 |---|---|
 | `common` | Event records, topic names, Kafka and MongoDB helpers, reference data (20 stocks, 4 accounts) |
 | `marketdata-sim` | Random-walk prices for every stock; publishes top-of-book quotes every 100 ms |
@@ -63,6 +84,10 @@ cd ~/docker/deephaven-stack && docker compose up -d
 ```
 
 ```bash
+cd server
+```
+
+```bash
 mvn -q package
 ```
 
@@ -71,7 +96,7 @@ scripts/start.sh
 ```
 
 `start.sh` starts the matching engine, OMS, market data simulator and bots in the background
-(logs in `logs/`). Use `scripts/start.sh --no-bots` for a quiet market, and `scripts/stop.sh` to stop.
+(logs in `server/logs/`). Use `scripts/start.sh --no-bots` for a quiet market, and `scripts/stop.sh` to stop.
 
 - OMS API: http://localhost:8090/api
 - Deephaven: http://localhost:10000/ide/ → **Panels**: `orders`, `open_orders`, `fills`, `positions`,
@@ -125,7 +150,7 @@ All keyed by symbol, one partition each, JSON values.
 ## Tests
 
 ```bash
-mvn test
+cd server && mvn test
 ```
 
 Covers matching (price-time priority, partial fills, street liquidity, quote-driven fills, cancels,

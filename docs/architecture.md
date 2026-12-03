@@ -97,6 +97,8 @@ not code paths, so each service can be restarted, replaced or scaled on its own.
 | `bots` | `BotsMain` | – |
 | `deephaven/app.d` | `trading.py` | Deephaven script, not a Maven module |
 
+All of these live under [`server/`](../server), with the parent `pom.xml` and the `scripts/` folder.
+
 ### Market data simulator
 
 - Loads the securities master from MongoDB (seeding the defaults on first run).
@@ -145,7 +147,7 @@ intentional and show the risk checks working.
 
 ### Deephaven views
 
-`deephaven/app.d/trading.py` runs inside Deephaven at startup (application mode) and exports these tables:
+`server/deephaven/app.d/trading.py` runs inside Deephaven at startup (application mode) and exports these tables:
 
 | Table | Built from | Shows |
 |---|---|---|
@@ -643,7 +645,7 @@ event log. MongoDB is a convenient queryable copy.
 ```mermaid
 flowchart TB
     subgraph mac["Mac (Apple Silicon)"]
-        subgraph jvms["Host JVMs (scripts/start.sh, logs in logs/)"]
+        subgraph jvms["Host JVMs (server/scripts/start.sh, logs in server/logs/)"]
             j1["matching-engine.jar"]
             j2["oms.jar :8090"]
             j3["marketdata-sim.jar"]
@@ -654,7 +656,7 @@ flowchart TB
             rp["redpanda<br/>:19092 Kafka · :18081 schema registry<br/>:18082 HTTP proxy · :19644 admin"]
             rc["redpanda-console :8080"]
             mg["mongodb :27017"]
-            dh["deephaven :10000<br/>mounts lucknow/deephaven/app.d"]
+            dh["deephaven :10000<br/>mounts lucknow/server/deephaven/app.d"]
         end
     end
     j1 & j2 & j3 -- "localhost:19092" --> rp

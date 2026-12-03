@@ -4,6 +4,11 @@ This tutorial takes you from an empty machine to a running trading system, then 
 orders, watching every event they cause, and reading the code that handles them. By the end you will know
 how each part works and where to change it.
 
+**Where to run commands.** All backend code lives in the [`server/`](../server) folder, and backend
+commands (`mvn`, `scripts/...`, `logs/...`, `java -jar ...`) run from there. Paths such as
+`oms/.../OmsMain.java` are relative to `server/` too. `curl`, `docker` and `colima` commands work from
+anywhere.
+
 It assumes you can use a terminal and read Java. No trading background is needed: terms are explained as
 they come up, and there is a [glossary](#glossary) at the end. For diagrams and design reasoning, read
 [architecture.md](architecture.md) alongside this.
@@ -120,13 +125,18 @@ they connect, so each must use the one that matches where it runs. This is the m
 
 ## Part 3. Build and test
 
-From the repo root:
+Go to the backend folder (the rest of the tutorial assumes you are there):
+
+```bash
+cd server
+```
 
 ```bash
 mvn -q package
 ```
 
-This compiles the five modules, runs the unit tests and builds one self-contained ("fat") jar per service:
+This compiles the five modules, runs the unit tests and builds one self-contained ("fat") jar per
+service (paths relative to `server/`):
 
 | Jar | Service |
 |---|---|
@@ -579,7 +589,7 @@ filter, search by key (the symbol) and inspect each JSON message.
 ## Part 7. Live views in Deephaven
 
 Deephaven reads the same topics and keeps tables up to date as messages arrive: no refresh, no polling.
-The tables are defined in [`deephaven/app.d/trading.py`](../deephaven/app.d/trading.py), which Deephaven
+The tables are defined in [`server/deephaven/app.d/trading.py`](../server/deephaven/app.d/trading.py), which Deephaven
 runs at startup.
 
 ### 7.1 Open the tables
@@ -639,7 +649,7 @@ Python string.
 
 ### 7.3 How the views are built
 
-Open `deephaven/app.d/trading.py`. The pattern is the same for each topic:
+Open `server/deephaven/app.d/trading.py`. The pattern is the same for each topic:
 
 ```python
 executions = _with_time(
@@ -905,7 +915,7 @@ Three small exercises that touch different layers.
 ### 11.1 Add a risk check: restricted list
 
 Firms often block trading in certain stocks (for example, when they hold inside information). Add a
-restricted list to `oms/src/main/java/com/lucknow/oms/RiskChecks.java`:
+restricted list to `server/oms/src/main/java/com/lucknow/oms/RiskChecks.java`:
 
 ```java
 static final java.util.Set<String> RESTRICTED = java.util.Set.of("TSLA");
@@ -936,7 +946,7 @@ A better version would load the list from a MongoDB collection, so it can change
 
 ### 11.2 Add a Deephaven view: fill rate by account
 
-Add to the end of `deephaven/app.d/trading.py`, before the export list:
+Add to the end of `server/deephaven/app.d/trading.py`, before the export list:
 
 ```python
 fill_rate = orders.agg_by(
@@ -978,7 +988,7 @@ by symbol.
 
 ## Part 12. Stopping and resetting
 
-Stop the Java services:
+Stop the Java services (from `server/`):
 
 ```bash
 scripts/stop.sh
@@ -1072,7 +1082,7 @@ services:
     volumes:
       - ./data:/data
       # Lucknow trading views, loaded at startup (Deephaven application mode).
-      - /path/to/lucknow/deephaven/app.d:/app.d:ro
+      - /path/to/lucknow/server/deephaven/app.d:/app.d:ro
     environment:
       # Local dev only: no login. Ports are bound to 127.0.0.1.
       START_OPTS: -Xmx4g -DAuthHandlers=io.deephaven.auth.AnonymousAuthenticationHandler -Ddeephaven.application.dir=/app.d
