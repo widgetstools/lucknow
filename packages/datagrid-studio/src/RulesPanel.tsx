@@ -1,7 +1,8 @@
-import type { LayoutController, Rule, RuleTarget } from '@widgetstools/grid-config';
+import { TEXT_COLORS, type LayoutController, type Rule, type RuleTarget } from '@widgetstools/grid-config';
 import { ArrowLeft, ChevronDown, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 
+import { ColorField } from './composites/color-field';
 import { CommitInput } from './composites/commit-input';
 import { TextSections } from './composites/editor-fields';
 import { ExprField } from './composites/expr-field';
@@ -189,6 +190,15 @@ export function RuleEditor({
             <Switch aria-label="Stop checking later rules" checked={!!rule.stop} onCheckedChange={(stop) => update({ stop })} />
             <span className="text-xs text-muted-foreground">Stop checking later rules where this matches</span>
           </FieldRow>
+          {rule.target !== 'header' && (
+            <FieldRow label="Flash">
+              <Switch aria-label="Flash when a row starts to match" checked={!!rule.flash} onCheckedChange={(flash) => update({ flash })} />
+              <span className="text-xs text-muted-foreground">When a row starts to match</span>
+            </FieldRow>
+          )}
+          <FieldRow label="Corner mark" changed={!!rule.mark} onReset={() => update({ mark: null })}>
+            <ColorField label="Corner mark" value={rule.mark} swatches={MARKS} onChange={(mark) => update({ mark: mark ?? null })} />
+          </FieldRow>
         </Section>
       </div>
 
@@ -205,7 +215,12 @@ export function RuleEditor({
   );
 }
 
-const updateOp = (id: string, patch: { name?: string; target?: RuleTarget; columns?: string[] | null; when?: string; style?: object; stop?: boolean }) => ({ op: 'rule.update' as const, id, patch });
+const updateOp = (id: string, patch: { name?: string; target?: RuleTarget; columns?: string[] | null; when?: string; style?: object; stop?: boolean; flash?: boolean; mark?: string | null }) => ({
+  op: 'rule.update' as const,
+  id,
+  patch,
+});
+const MARKS = TEXT_COLORS.filter((s) => s.value);
 
 function ColumnsField({ columns, value, onChange }: { columns: readonly InspectorColumn[]; value: readonly string[]; onChange: (ids: string[]) => void }) {
   const names = value.map((id) => columns.find((c) => c.id === id)?.name ?? id);

@@ -54,21 +54,21 @@ const seedColumnSchema = z.strictObject({
 });
 
 const seedLayoutSchema = z
-  .strictObject({
+  .looseObject({
     id,
     name: z.string().min(1).max(100),
     description: z.string().max(500).optional(),
-    columns: z.unknown().optional(),
-    state: z.unknown().optional(),
   })
   .transform((value, ctx) => {
-    // The layout part goes through the layout schema, so seed layouts follow the same rules.
-    const checked = layoutSchema.safeParse({ schemaVersion: LAYOUT_SCHEMA_VERSION, columns: value.columns ?? {}, state: value.state });
+    // Everything else is the layout: it goes through the layout schema, so seed layouts follow the
+    // same rules and can carry anything a layout can (rules, alerts, options, theme…).
+    const { id: layoutId, name, description, ...layout } = value as { id: string; name: string; description?: string } & Record<string, unknown>;
+    const checked = layoutSchema.safeParse({ schemaVersion: LAYOUT_SCHEMA_VERSION, columns: {}, ...layout });
     if (!checked.success) {
       for (const issue of checked.error.issues) ctx.addIssue({ ...issue, code: 'custom', message: issue.message });
       return z.NEVER;
     }
-    return { ...value, ...checked.data } as SeedLayout & { schemaVersion: number };
+    return { ...checked.data, id: layoutId, name, ...(description !== undefined && { description }) } as SeedLayout & { schemaVersion: number };
   });
 
 export const seedSchema = z.strictObject({
@@ -92,5 +92,6 @@ export function parseSeed(input: unknown): Seed {
 
 /** A global layout as a layout. */
 export function seedLayout(layout: SeedLayout): Layout {
-  return { schemaVersion: LAYOUT_SCHEMA_VERSION, columns: layout.columns, ...(layout.state ? { state: layout.state } : {}) };
+  const { id: _id, name: _name, description: _d, ...rest } = layout as SeedLayout & { schemaVersion?: number };
+  return { ...rest, schemaVersion: LAYOUT_SCHEMA_VERSION };
 }

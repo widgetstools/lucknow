@@ -72,8 +72,16 @@ export function diffLayouts(a: Layout, b: Layout, ctx: ExplainContext = {}): Lay
     const after = b.columns[id];
     const header = formatChanges(before?.header as TextFormat, after?.header as TextFormat);
     if (header.length) out.push({ kind: 'changed', subject: `${name(id)} header`, detail: header.join(', ') });
-    if (!sameJson(before?.cells, after?.cells)) {
-      out.push({ kind: 'changed', subject: `${name(id)} cell parts`, detail: (after?.cells?.parts ?? ['value']).join(', ') });
+    const cb = before?.cells;
+    const ca = after?.cells;
+    if (!sameJson(cb?.parts, ca?.parts)) out.push({ kind: 'changed', subject: `${name(id)} cell parts`, detail: (ca?.parts ?? ['value']).join(', ') });
+    if (!sameJson({ ...cb, parts: 0 }, { ...ca, parts: 0 })) {
+      const detail = [
+        cb?.flash !== ca?.flash && (ca?.flash === 'tick' ? 'flash green up, red down' : ca?.flash === 'change' ? 'flash on change' : 'no flash'),
+        !sameJson(cb?.pills, ca?.pills) && `${Object.keys(ca?.pills ?? {}).length} pill colors`,
+        cb?.barOf !== ca?.barOf && (ca?.barOf ? `data bar against ${name(ca.barOf)}` : 'data bar against the largest value'),
+      ].filter(Boolean);
+      out.push({ kind: 'changed', subject: `${name(id)} cells`, detail: detail.join(', ') });
     }
   }
 
@@ -170,6 +178,14 @@ export function diffLayouts(a: Layout, b: Layout, ctx: ExplainContext = {}): Lay
     if (sameJson(before, after)) continue;
     const kind = before === undefined ? 'added' : after === undefined ? 'removed' : 'changed';
     out.push({ kind, subject: `Grid option ${name}`, detail: after === undefined ? '' : JSON.stringify(after) });
+  }
+
+  if (!sameJson(a.theme, b.theme)) {
+    const detail = [
+      a.theme?.density !== b.theme?.density && `${b.theme?.density ?? 'normal'} density`,
+      !sameJson(a.theme?.colors, b.theme?.colors) && `${Object.keys(b.theme?.colors ?? {}).length} colors set`,
+    ].filter(Boolean);
+    out.push({ kind: !a.theme ? 'added' : !b.theme ? 'removed' : 'changed', subject: 'Grid theme', detail: detail.join(', ') });
   }
 
   for (const key of LAYOUT_STATE_KEYS) {

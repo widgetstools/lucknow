@@ -70,9 +70,35 @@ describe('ColumnInspector', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Show data bar' }));
     expect(column()?.cells?.parts).toEqual(['value', 'bar']);
     const list = screen.getByRole('list', { name: 'Cell parts' });
-    expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Change arrow', 'Value', 'Data bar', 'Change badge']);
+    expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Change arrow', 'Value', 'Data bar', 'Change badge', 'Value as a pill', 'Heat map', 'Sparkline']);
     fireEvent.keyDown(within(list).getAllByRole('listitem')[2]!, { key: 'ArrowUp', altKey: true });
     expect(column()?.cells?.parts).toEqual(['bar', 'value']);
+  });
+
+  it('sets live cues: flash, pill colors in place of the value, and the bar against another column', () => {
+    const { controller, column } = setup();
+    fireEvent.click(screen.getByRole('radio', { name: 'Up and down' }));
+    expect(column()?.cells).toEqual({ flash: 'tick' });
+
+    // A pill can stand in for the value: then the value can be switched off.
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show value as a pill' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show value' }));
+    expect(column()?.cells?.parts).toEqual(['pill']);
+    const add = screen.getByRole('textbox', { name: 'New pill value' });
+    fireEvent.change(add, { target: { value: 'BUY' } });
+    fireEvent.keyDown(add, { key: 'Enter' });
+    expect(Object.keys(column()?.cells?.pills ?? {})).toEqual(['BUY']);
+    expect(screen.getByRole('textbox', { name: 'New pill value' })).toHaveProperty('value', '');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove BUY' }));
+    expect(column()?.cells?.pills).toBeUndefined();
+    // Switching the pill off brings the value back.
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show value as a pill' }));
+    expect(column()?.cells?.parts).toBeUndefined();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show data bar' }));
+    expect(screen.getByRole('combobox', { name: 'Bar length' })).toBeTruthy();
+    controller.apply({ op: 'cells.update', columns: ['price'], patch: { barOf: 'qty' } });
+    expect(column()?.cells?.barOf).toBe('qty');
   });
 
   it('edits borders per side and the number format, and lists what changed', () => {

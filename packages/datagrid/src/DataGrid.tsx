@@ -13,6 +13,7 @@ import { EditingDefs } from './editing';
 import { ExpressionRuntime } from './expressions';
 import { FormatStore } from './format';
 import { OptionSync } from './options';
+import { DENSITY_HEIGHTS, ThemeSheet } from './theme';
 import { gridActions } from './palette';
 import { canGroup, GROUP_ID_PREFIX, groupColumns, selectedColumns } from './groups';
 import { withSeed } from './layouts/seedGrid';
@@ -101,6 +102,8 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
   // The layout's grid options. One the grid only reads at creation makes it again (a new
   // generation), with the rows and state of the one before.
   const [optionSync] = useState(() => new OptionSync<TData>(() => formats.layout.layout, expressions));
+  // The layout's density and colors, as a stylesheet scoped to this grid.
+  const [theme] = useState(() => new ThemeSheet());
   const [generation, setGeneration] = useState(0);
   const carry = useRef<{ state: GridState; rows?: TData[] } | null>(null);
   const [Inspector] = useState(() => {
@@ -159,6 +162,21 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
       return column ? (created.getDisplayNameForColumn(column, 'header') ?? undefined) : undefined;
     };
     const unbindColumns = bindColumns(created, formats, sync);
+    const detachTheme = theme.attach(el.closest<HTMLElement>('.wt-datagrid') ?? el);
+    // Density sets row and header heights as grid options too: an app's own heights would win over
+    // the theme's. A height the layout sets as an option wins over density; clearing density puts
+    // the app's own back. Rows already measured need telling to measure again.
+    const paintTheme = () => {
+      const layout = formats.layout.layout;
+      if (!theme.update(layout.theme) || created.isDestroyed()) return;
+      const density = layout.theme?.density && DENSITY_HEIGHTS[layout.theme.density];
+      for (const key of ['rowHeight', 'headerHeight'] as const) {
+        if (layout.options?.[key] === undefined) created.setGridOption(key, density ? density[key] : own[key]);
+      }
+      created.resetRowHeights();
+    };
+    paintTheme();
+    const unhearTheme = formats.subscribe(paintTheme);
     const detachExpressions = expressions.attach(created, el, formats.subscribe);
     const alertWatcher = new AlertWatcher<TData>(expressions, created, alerts);
     const unhearAlerts = alerts.subscribe((n) => n && propsRef.current.onAlert?.(n));
@@ -184,11 +202,13 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
       setWatcher(null);
       if (!created.isDestroyed()) created.removeEventListener('cellValueChanged', onCommitted as never);
       detachExpressions();
+      unhearTheme();
+      detachTheme();
       unbindColumns();
       setApi(null);
       created.destroy();
     };
-  }, [formats, layouts, seed, sync, expressions, alerts, editing, optionSync, generation]);
+  }, [formats, layouts, seed, sync, expressions, alerts, editing, optionSync, theme, generation]);
 
   // Opens the inspector on a column: the one asked for, else the focused cell's, else the first.
   // The request opens a group or the column list; without one it shows the column.

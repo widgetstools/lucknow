@@ -3,6 +3,7 @@ import { MOST_USED, OPTION_CATALOGUE, searchOptions, type OptionInfo } from '@wi
 import { RotateCcw, Search, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { Appearance } from './Appearance';
 import { CommitInput } from './composites/commit-input';
 import { ExprField } from './composites/expr-field';
 import { EditorFooter, EditorHeader } from './composites/studio-shell';
@@ -18,7 +19,7 @@ import { Textarea } from './ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
 import { Tooltip } from './ui/tooltip';
 
-type View = 'all' | 'changed' | 'used';
+type View = 'all' | 'changed' | 'used' | 'appearance';
 const UNSET = '\u0000unset';
 /** Core first, then modules by name; in each, what can be edited here before what is set in code. */
 const groupKey = (o: OptionInfo) => (o.group === 'Core' ? '' : o.group);
@@ -76,15 +77,19 @@ export function OptionsPanel({
       <div className="flex flex-col gap-2 border-b border-border px-4 py-3">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input aria-label="Search grid options" placeholder="row height, pagination, tooltip…" className="pl-7" value={query} onChange={(e) => setQuery(e.target.value)} autoFocus />
+          <Input aria-label="Search grid options" placeholder="row height, pagination, tooltip…" className="pl-7" value={query} onChange={(e) => (setQuery(e.target.value), view === 'appearance' && setView('all'))} autoFocus />
         </div>
         <ToggleGroup type="single" aria-label="Which options" value={view} onValueChange={(v) => v && setView(v as View)}>
           <ToggleGroupItem value="all">All {OPTION_CATALOGUE.length}</ToggleGroupItem>
           <ToggleGroupItem value="changed">Changed {changed.length}</ToggleGroupItem>
           <ToggleGroupItem value="used">Most used</ToggleGroupItem>
+          <ToggleGroupItem value="appearance">Appearance</ToggleGroupItem>
         </ToggleGroup>
       </div>
 
+      {view === 'appearance' ? (
+        <Appearance controller={controller} />
+      ) : (
       <ul aria-label="Grid options" className="m-0 min-h-0 flex-1 list-none overflow-y-auto p-0">
         {shown.map((o, i) => (
           <li key={o.name}>
@@ -98,6 +103,7 @@ export function OptionsPanel({
           <li className="p-6 text-center text-xs text-muted-foreground">{view === 'changed' && !query ? 'This layout changes no grid options yet.' : 'No option matches. Try other words.'}</li>
         )}
       </ul>
+      )}
 
       <EditorFooter>
         <span className="flex-1 text-xs text-muted-foreground">{changed.length ? `${changed.length} set by this layout` : 'All options as the app sets them'}</span>

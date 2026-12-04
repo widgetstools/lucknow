@@ -12,6 +12,7 @@ import type {
 import {
   HEADER_PARTS,
   type CellPart,
+  type CellSettings,
   type ColumnFormat,
   type ColumnLayout,
   type HeaderIcon,
@@ -75,6 +76,8 @@ export function headerTemplate(settings: HeaderSettings | undefined): string | u
   return `<div class="ag-cell-label-container wt-dg-hdr" role="presentation">${parts.map((p) => part[p]).join('')}</div>`;
 }
 
+const SPARK_POINTS = 30;
+
 /** Largest absolute value per column, worked out when a data bar first needs it. */
 const barMax = new WeakMap<GridApi, Map<string, number>>();
 
@@ -99,13 +102,33 @@ function columnMax(api: GridApi, colId: string): number {
   return max;
 }
 
-type PartsSource = (colId: string) => readonly CellPart[] | undefined;
+type CellsSource = (colId: string) => CellSettings | undefined;
+type HistorySource = (colId: string, row: unknown) => readonly number[] | undefined;
+
+const SVG = 'http://www.w3.org/2000/svg';
+
+/** A small line of a cell's recent values, colored by the last move. */
+function sparkline(values: readonly number[]): SVGSVGElement {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', '0 0 48 14');
+  svg.setAttribute('aria-hidden', 'true');
+  if (values.length > 1) {
+    const lo = Math.min(...values);
+    const span = Math.max(...values) - lo || 1;
+    const line = document.createElementNS(SVG, 'polyline');
+    line.setAttribute('points', values.map((v, i) => `${((i / (values.length - 1)) * 47 + 0.5).toFixed(1)},${(13 - ((v - lo) / span) * 12).toFixed(1)}`).join(' '));
+    svg.append(line);
+    svg.dataset.sign = String(Math.sign(values.at(-1)! - values.at(-2)!));
+  }
+  return svg;
+}
 
 /**
- * A cell built from parts: change arrow, value, data bar and badge (the size of the last change),
- * in the column's order. Reads the parts when it renders, so a new order needs only a cell refresh.
+ * A cell built from parts, in the column's order: change arrow, value (or a pill colored by value),
+ * data bar, badge (the size of the last change), a heat tint by the value's size, and a sparkline
+ * of recent values. Reads its settings when it renders, so a change needs only a cell refresh.
  */
-function makePartsRenderer(partsOf: PartsSource) {
+function makePartsRenderer(cellsOf: CellsSource, historyOf: HistorySource) {
   return class CellParts implements ICellRendererComp {
     private gui = document.createElement('span');
     private parts: readonly CellPart[] = [];
@@ -122,7 +145,7 @@ function makePartsRenderer(partsOf: PartsSource) {
     }
 
     refresh(params: ICellRendererParams): boolean {
-      const parts = partsOf(params.column?.getColId() ?? '') ?? ['value'];
+      const parts = cellsOf(params.column?.getColId() ?? '')?.parts ?? ['value'];
       if (parts.join() !== this.parts.join()) return false;
       this.render(params);
       return true;
@@ -130,7 +153,8 @@ function makePartsRenderer(partsOf: PartsSource) {
 
     private render(params: ICellRendererParams) {
       const colId = params.column?.getColId() ?? '';
-      this.parts = partsOf(colId) ?? ['value'];
+      const cells = cellsOf(colId);
+      this.parts = cells?.parts ?? ['value'];
       const value = params.value;
       if (typeof value === 'number' && typeof this.last === 'number' && value !== this.last) this.delta = value - this.last;
       this.last = value;
@@ -140,6 +164,18 @@ function makePartsRenderer(partsOf: PartsSource) {
         el.className = `wt-dg-part wt-dg-part-${part}`;
         if (part === 'value') {
           el.textContent = text;
+        } else if (part === 'pill') {
+          el.textContent = text;
+          const color = value == null ? undefined : cells?.pills?.[String(value)];
+          if (color) el.style.setProperty('--wt-dg-pill', color);
+        } else if (part === 'heat') {
+          const max = typeof value === 'number' ? columnMax(params.api, colId) : 0;
+          el.style.setProperty('--wt-dg-heat', String(max ? Math.min(1, Math.abs(value as number) / max) : 0));
+          el.dataset.sign = String(Math.sign(Number(value) || 0));
+        } else if (part === 'spark') {
+          // The grid draws a changed cell before the batch is recorded: add the value it shows.
+          const points = historyOf(colId, params.data) ?? [];
+          el.append(sparkline(typeof value === 'number' && points.at(-1) !== value ? [...points, value] : points));
         } else if (part === 'change') {
           el.textContent = this.delta > 0 ? '▲' : this.delta < 0 ? '▼' : '';
           el.dataset.sign = String(Math.sign(this.delta));
@@ -147,9 +183,10 @@ function makePartsRenderer(partsOf: PartsSource) {
           if (this.delta) el.textContent = `${this.delta > 0 ? '+' : '−'}${Math.abs(+this.delta.toPrecision(4))}`;
           el.dataset.sign = String(Math.sign(this.delta));
         } else if (part === 'bar') {
-          const max = typeof value === 'number' ? columnMax(params.api, colId) : 0;
+          const of = cells?.barOf && params.node ? params.api.getCellValue({ rowNode: params.node, colKey: cells.barOf }) : undefined;
+          const max = typeof value !== 'number' ? 0 : cells?.barOf ? (typeof of === 'number' ? Math.abs(of) : 0) : columnMax(params.api, colId);
           const fill = document.createElement('span');
-          fill.style.width = `${max ? Math.round((Math.abs(value as number) / max) * 100) : 0}%`;
+          fill.style.width = `${max ? Math.min(100, Math.round((Math.abs(value as number) / max) * 100)) : 0}%`;
           el.dataset.sign = String(Math.sign(Number(value) || 0));
           el.append(fill);
         }
@@ -168,6 +205,7 @@ const KEYS = [
   'headerStyle',
   'headerClass',
   'cellRenderer',
+  'enableCellChangeFlash',
   'cellStyle',
   'cellClassRules',
   'valueFormatter',
@@ -217,7 +255,56 @@ export class ColumnSync {
     private readonly expressions?: ExpressionRuntime,
     private readonly editing?: EditingDefs,
   ) {
-    this.renderer = makePartsRenderer((id) => columnOf(id)?.cells?.parts);
+    this.renderer = makePartsRenderer(
+      (id) => columnOf(id)?.cells,
+      (id, row) => (expressions && row ? this.history.get(id)?.get(expressions.rowId(row)) : undefined),
+    );
+    expressions?.onBatch((b) => this.record(b.rows, b.reload));
+  }
+
+  /** Recent values per sparkline column and row, at most {@link SPARK_POINTS}, from every batch. */
+  private readonly history = new Map<string, Map<string, number[]>>();
+
+  private record(rows: readonly unknown[], reload: boolean) {
+    const x = this.expressions!;
+    for (const colId of this.sparkColumns()) {
+      let byRow = this.history.get(colId);
+      if (!byRow || reload) this.history.set(colId, (byRow = new Map()));
+      for (const row of rows) {
+        const v = x.value(colId, row);
+        if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+        const id = x.rowId(row);
+        const points = byRow.get(id);
+        if (!points) byRow.set(id, [v]);
+        else if (points.at(-1) !== v) {
+          points.push(v);
+          if (points.length > SPARK_POINTS) points.shift();
+        }
+      }
+    }
+    for (const colId of this.history.keys()) if (!this.sparkColumns().includes(colId)) this.history.delete(colId);
+  }
+
+  private sparkColumns(): string[] {
+    return (this.store?.layout.layout ? Object.entries(this.store.layout.layout.columns) : []).filter(([, c]) => c.cells?.parts?.includes('spark')).map(([id]) => id);
+  }
+
+  /** Per column, the direction of each row's last change, for the up and down flash colors. */
+  private tickRules(id: string): Record<string, (p: CellClassParams) => boolean> {
+    return this.callback(`tk:${id}`, null, () => {
+      const last = new Map<string, { v: unknown; dir: number }>();
+      const dir = (p: CellClassParams) => {
+        const key = p.node.id ?? '';
+        const seen = last.get(key);
+        if (!seen) last.set(key, { v: p.value, dir: 0 });
+        else if (!Object.is(seen.v, p.value)) {
+          seen.dir = typeof p.value === 'number' && typeof seen.v === 'number' ? Math.sign(p.value - seen.v) : 0;
+          seen.v = p.value;
+        }
+        return last.get(key)!.dir;
+      };
+      return { 'wt-dg-up': (p: CellClassParams) => dir(p) > 0, 'wt-dg-down': (p: CellClassParams) => dir(p) < 0 };
+    });
   }
 
   /** The column's own header name, before any label from the layout. */
@@ -255,6 +342,8 @@ export class ColumnSync {
     const template = headerTemplate(settings);
     if (template) want.headerComponentParams = { ...own.headerComponentParams, template };
     if (column?.cells?.parts) want.cellRenderer = this.renderer;
+    if (column?.cells?.flash) want.enableCellChangeFlash = true;
+    const ticks = column?.cells?.flash === 'tick' ? this.tickRules(id) : undefined;
 
     if (this.store && writesNumbers(f)) {
       const store = this.store;
@@ -276,10 +365,11 @@ export class ColumnSync {
     }
     // A class rule, not cellClass: the grid removes a rule's class when the rule turns false.
     const rules = this.expressions?.cellRulesFor(id);
-    if (this.styled.has(id) || rules) {
+    if (this.styled.has(id) || rules || ticks) {
       want.cellClassRules = {
         ...own.cellClassRules,
         ...(this.styled.has(id) && { 'wt-dg-bordered': this.callback(`cr:${id}`, null, () => () => cellClassesOf(this.format(id)).includes('wt-dg-bordered')) }),
+        ...ticks,
         ...rules,
       };
     }

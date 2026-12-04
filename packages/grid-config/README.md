@@ -9,15 +9,20 @@ Grid Studio's layout model, with no React and no DOM:
   the assistant, and exports JSON Schema), a pure `apply`, and `explain` in plain words.
   Format operations: `format.update`, `format.updateHeader`, `format.clearHeader`, `format.set`,
   `format.clearAll`. Column operations: `header.update` (label, tooltip, icon, header parts),
-  `cells.setParts` (change arrow, value, data bar, badge), `column.set`, `column.reset`.
+  `cells.setParts` (change arrow, value, value as a pill, data bar, badge, heat map, sparkline; the
+  value or a pill is always there), `cells.update` (flash on change or up/down by direction, a color
+  per pill value, and the column a data bar measures against), `column.set`, `column.reset`.
   Column groups (`groups` in a layout; a column belongs to one group at most): `group.create`,
   `group.rename`, `group.style`, `group.setChildren`, `group.setShow` (a column shows always, only
   while the group is open, or only while it is closed; some column shows in each state),
   `group.setKeepTogether`, `group.remove`.
   Calculated columns (`calculated`, by id): `calc.add` (name, expression, after a column),
   `calc.update`, `calc.remove`. Rules (`rules`, checked top to bottom): `rule.add`, `rule.update`
-  (name, target cells/row/header, columns, condition, style, stop), `rule.remove`, `rule.reorder`,
-  `rule.toggle`.
+  (name, target cells/row/header, columns, condition, style, stop, flash when a row starts to match,
+  a corner mark color), `rule.remove`, `rule.reorder`, `rule.toggle`.
+  Theme (`theme`): `theme.update` sets density (compact or comfortable) and grid colors (tick up and
+  down, change flash, hover, selection, range, alternate and pinned rows, header, grid lines), each
+  with a light and a dark value; `null` resets one.
   Editing (`editing` in a column): `editing.setEditable` (never, always, or a condition for the rows
   that can be edited), `editing.setEditor` (text with a length limit, number with lowest, highest and
   step, date, a list of choices, checkbox), `editing.addCheck`, `editing.updateCheck`,
@@ -49,7 +54,8 @@ Saved layouts build on the same model:
 - **`state`** in a layout keeps AG Grid's column arrangement (`LAYOUT_STATE_KEYS`: order, widths,
   pinning, visibility, groups, sort, filters, row grouping, pivot, aggregation); `pickLayoutState`
   takes those keys from `api.getState()` as plain JSON.
-- **`seed.json`**: `parseSeed` checks it; global layouts go through the layout schema too.
+- **`seed.json`**: `parseSeed` checks it; a global layout carries anything a layout can (rules,
+  theme, options, …), checked by the layout schema, and `seedLayout` turns it into a layout.
 - **Layout files**: `makeLayoutFile`, `parseLayoutFile`, `layoutFileName`, `freeName`.
 - **`diffLayouts(a, b)`**: the change list history and import show ("Price cells: aligned left →
   aligned right", "Sort").

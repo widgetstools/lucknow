@@ -13,6 +13,11 @@ import {
 } from './format';
 import {
   cellPartsSchema,
+  colorPairSchema,
+  pillsSchema,
+  THEME_COLORS,
+  type CellSettings,
+  type ThemeSettings,
   colIdSchema,
   columnLayoutSchema,
   GROUP_SHOWS,
@@ -39,6 +44,7 @@ import {
   type OptionValue,
 } from './layout';
 import { optionIssue } from './options/check';
+import { cssColor } from './format';
 
 /** What `explain()` may ask about the grid: display names of columns and groups. */
 export interface ExplainContext {
@@ -287,14 +293,35 @@ export const cellsSetParts = defineOp(
       op.columns.reduce((l, id) => {
         // Just the value is the default: store nothing for it.
         const plain = !op.parts || (op.parts.length === 1 && op.parts[0] === 'value');
-        return setPart(l, id, 'cells', plain ? undefined : { parts: op.parts as CellPart[] });
+        return setPart(l, id, 'cells', patched<CellSettings>(l.columns[id]?.cells, { parts: plain ? null : op.parts }));
       }, layout),
     explain: (op, ctx) =>
       `${columnList(op.columns, ctx)}: ${op.parts && op.parts.length > 1 ? `cell parts ${listWords(op.parts.map((p) => PART_NAMES[p]))}` : 'value only'}`,
   },
 );
 
-const PART_NAMES: Record<CellPart, string> = { change: 'change arrow', value: 'value', bar: 'data bar', badge: 'badge' };
+const PART_NAMES: Record<CellPart, string> = { change: 'change arrow', value: 'value', bar: 'data bar', badge: 'badge', pill: 'pill', heat: 'heat map', spark: 'sparkline' };
+
+const cellsPatch = z
+  .strictObject({ flash: z.enum(['change', 'tick']).nullable(), pills: pillsSchema.nullable(), barOf: colIdSchema.nullable() })
+  .partial();
+
+export const cellsUpdate = defineOp(
+  'cells.update',
+  { columns, patch: cellsPatch },
+  {
+    apply: (layout, op) => op.columns.reduce((l, id) => setPart(l, id, 'cells', patched<CellSettings>(l.columns[id]?.cells, op.patch)), layout),
+    explain: (op, ctx) => {
+      const { flash, pills, barOf } = op.patch;
+      const parts = [
+        flash !== undefined && (flash === 'tick' ? 'flash green up, red down' : flash === 'change' ? 'flash on change' : 'no flash'),
+        pills !== undefined && (pills ? `pill colors for ${listWords(Object.keys(pills).slice(0, 3))}${Object.keys(pills).length > 3 ? ' and more' : ''}` : 'neutral pills'),
+        barOf !== undefined && (barOf ? `data bar against ${ctx.columnName?.(barOf) ?? barOf}` : 'data bar against the largest value'),
+      ].filter(Boolean);
+      return `${columnList(op.columns, ctx)}: ${parts.join(', ') || 'no change'}`;
+    },
+  },
+);
 
 export const columnSet = defineOp(
   'column.set',
@@ -522,6 +549,8 @@ const rulePatch = z.strictObject({
   when: expressionSchema,
   style: textPatchSchema,
   stop: z.boolean(),
+  flash: z.boolean(),
+  mark: cssColor.nullable(),
 }).partial();
 
 export const ruleUpdate = defineOp(
@@ -531,7 +560,7 @@ export const ruleUpdate = defineOp(
     apply: (layout, op) => {
       const rule = ruleById(layout, op.id);
       if (!rule) return layout;
-      const { style, columns, stop, ...rest } = op.patch;
+      const { style, columns, stop, flash, mark, ...rest } = op.patch;
       let next: Rule = { ...rule, ...rest };
       if (style) next.style = (compactFormat(patched<TextFormat>(rule.style, style)) as TextFormat | undefined) ?? {};
       if (columns !== undefined) {
@@ -541,6 +570,14 @@ export const ruleUpdate = defineOp(
       if (stop !== undefined) {
         const { stop: _s, ...without } = next;
         next = stop ? { ...without, stop: true } : without;
+      }
+      if (flash !== undefined) {
+        const { flash: _f, ...without } = next;
+        next = flash ? { ...without, flash: true } : without;
+      }
+      if (mark !== undefined) {
+        const { mark: _m, ...without } = next;
+        next = mark ? { ...without, mark } : without;
       }
       if (sameJson(rule, next)) return layout;
       return withRules(layout, layout.rules!.map((r) => (r.id === op.id ? next : r)));
@@ -553,6 +590,8 @@ export const ruleUpdate = defineOp(
         op.patch.columns !== undefined && (op.patch.columns?.length ? `columns ${columnList(op.patch.columns, ctx)}` : 'no columns'),
         op.patch.style && describe(op.patch.style),
         op.patch.stop !== undefined && (op.patch.stop ? 'stops later rules' : 'later rules still checked'),
+        op.patch.flash !== undefined && (op.patch.flash ? 'flashes when a row starts to match' : 'no flash'),
+        op.patch.mark !== undefined && (op.patch.mark ? 'corner mark' : 'no corner mark'),
       ].filter(Boolean);
       return `${ruleWords(op.id, ctx)}: ${parts.join(', ')}`;
     },
@@ -792,6 +831,65 @@ export const optionsReset = defineOp(
   },
 );
 
+/* ───────────── Theme ───────────── */
+
+const THEME_NAMES: Record<(typeof THEME_COLORS)[number], string> = {
+  tickUp: 'tick up',
+  tickDown: 'tick down',
+  flash: 'flash',
+  rowHover: 'row hover',
+  selection: 'selection',
+  rangeFill: 'range fill',
+  rangeBorder: 'range border',
+  zebra: 'alternate rows',
+  pinnedRow: 'pinned rows',
+  header: 'header',
+  gridLines: 'grid lines',
+  columnHover: 'column hover',
+};
+
+/** Sets density and colors; `null` puts the theme's own back. Colors merge per color and per scheme. */
+export const themeUpdate = defineOp(
+  'theme.update',
+  {
+    patch: z
+      .strictObject({
+        density: z.enum(['compact', 'comfortable']).nullable(),
+        colors: z.partialRecord(z.enum(THEME_COLORS), colorPairSchema.nullable()),
+      })
+      .partial(),
+  },
+  {
+    apply: (layout, op) => {
+      const theme: ThemeSettings = { ...layout.theme };
+      if (op.patch.density !== undefined) {
+        if (op.patch.density) theme.density = op.patch.density;
+        else delete theme.density;
+      }
+      if (op.patch.colors) {
+        const colors: Record<string, object> = { ...theme.colors };
+        for (const [name, pair] of Object.entries(op.patch.colors)) {
+          const next = pair ? Object.fromEntries(Object.entries({ ...colors[name], ...pair }).filter(([, v]) => v)) : {};
+          if (Object.keys(next).length) colors[name] = next;
+          else delete colors[name];
+        }
+        if (Object.keys(colors).length) theme.colors = colors;
+        else delete theme.colors;
+      }
+      const { theme: _t, ...rest } = layout;
+      if (sameJson(layout.theme ?? {}, theme)) return layout;
+      return Object.keys(theme).length ? { ...rest, theme } : rest;
+    },
+    explain: (op) => {
+      const parts = [
+        op.patch.density !== undefined && (op.patch.density ? `${op.patch.density} density` : 'normal density'),
+        ...Object.entries(op.patch.colors ?? {}).map(([n, pair]) => `${THEME_NAMES[n as keyof typeof THEME_NAMES]} color${pair ? '' : ' reset'}`),
+      ].filter(Boolean) as string[];
+      return `grid ${listWords(parts) || 'theme unchanged'}`;
+    },
+  },
+);
+
 /** Every operation the layout understands. */
 export const OPERATIONS = [
   formatUpdate,
@@ -801,6 +899,7 @@ export const OPERATIONS = [
   formatClearAll,
   headerUpdate,
   cellsSetParts,
+  cellsUpdate,
   columnSet,
   columnReset,
   groupCreate,
@@ -827,6 +926,7 @@ export const OPERATIONS = [
   alertToggle,
   optionsSet,
   optionsReset,
+  themeUpdate,
   groupSetKeepTogether,
   groupRemove,
 ] as const;

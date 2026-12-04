@@ -23,7 +23,9 @@ A sheet over the right edge of the grid, for one column at a time; clicking a ce
 column switches it to that column. Its header picks the column, applies a preset number format,
 and holds the ⋯ menu (Edit as JSON, Reset column). Below, two tabs with the same sections:
 
-- **Cells**: number format (numeric columns), text, fill and alignment, borders, cell parts.
+- **Cells**: number format (numeric columns), text, fill and alignment, borders, cell parts (with
+  pill, heat map and sparkline), and **Live cues**: Flash (Off, On change, Up and down), the data
+  bar's length (largest in the column, or against another column) and a color per pill value.
 - **Header**: label, tooltip and icon, text, fill and alignment, borders, header parts.
 - **Editing** (with `expressions`): who can edit (as the grid sets it, Never, Always, or When… a
   condition, with how many rows it allows now), the editor (text, number with lowest, highest and
@@ -53,7 +55,8 @@ group's footer.
 - **Rules**: the list on the left, checked top to bottom (switch each on or off, Alt+↑/↓ to
   reorder, the rows each matches now); the editor on the right: target (cells, whole row, header)
   and columns, the condition (Apply, or ⌘Enter, once it checks; "matches 214 of 2,000 rows" as you
-  type), the style (the same text, fill and border sections as cells), and Stop checking later rules.
+  type), the style (the same text, fill and border sections as cells), Flash when a row starts to match,
+  a Corner mark color, and Stop checking later rules.
 - **Alerts** (with `alerts`): the list on the left (switch, severity, each row or whole book) with
   a **Log** tab of what fired (Clear log); the editor on the right: what it checks, the condition
   ("matches 5 of 2,000 rows", or "true now" for the book; a book alert that reads a row is refused),
@@ -66,7 +69,8 @@ grid-config's catalogue: search, All / Changed / Most used, grouped by module, e
 description, default, a "rebuilds grid" badge where it applies, and a control by kind (Switch,
 number or text field, Select of its values, a JSON editor, `ExprField` for `getRowHeight`, or a note
 for options set in code). A changed option is marked and has a reset button. One that rebuilds the
-grid asks first in an AlertDialog.
+grid asks first in an AlertDialog. Its **Appearance** view sets the layout's density (Compact,
+Normal, Comfortable) and grid colors, each with a light and a dark value and a reset.
 
 **`CommandPalette`** (⌘K in the grid) searches, by any words, three groups: **Do it now** (undo and
 redo, the grid's own `actions`, and every column's sheet settings as layout operations, by the

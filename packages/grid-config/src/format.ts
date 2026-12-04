@@ -75,7 +75,7 @@ export const DEFAULT_FONT_SIZE = 12;
  * Colors end up inside a stylesheet, so anything that could close a rule, start another, or load a
  * resource is refused, whoever supplies the layout (an imported file, an MCP client, the assistant).
  */
-const cssColor = z
+export const cssColor = z
   .string()
   .min(1)
   .max(200)

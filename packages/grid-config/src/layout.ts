@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { parse } from './expr/syntax';
 import { optionIssue } from './options/check';
-import { columnFormatSchema, textFormatSchema, type ColumnFormat, type TextFormat } from './format';
+import { columnFormatSchema, cssColor, textFormatSchema, type ColumnFormat, type TextFormat } from './format';
 
 export const LAYOUT_SCHEMA_VERSION = 1;
 
@@ -46,13 +46,24 @@ export interface HeaderSettings {
   parts?: HeaderPart[];
 }
 
-/** Parts of a cell, left to right. `value` is always there. */
-export type CellPart = 'change' | 'value' | 'bar' | 'badge';
-export const CELL_PARTS: readonly CellPart[] = ['change', 'value', 'bar', 'badge'];
+/**
+ * Parts of a cell, left to right. `value` is always there; `pill` shows it as a colored pill
+ * instead, `heat` tints the whole cell by the value's size, `spark` draws its recent values.
+ */
+export type CellPart = 'change' | 'value' | 'bar' | 'badge' | 'pill' | 'heat' | 'spark';
+export const CELL_PARTS: readonly CellPart[] = ['change', 'value', 'bar', 'badge', 'pill', 'heat', 'spark'];
+
+/** How a changed cell flashes: in one color, or green when the value went up and red when down. */
+export type CellFlash = 'change' | 'tick';
 
 export interface CellSettings {
-  /** Which parts show, in order: a change arrow, the value, a data bar, a badge around the value. */
+  /** Which parts show, in order: a change arrow, the value, a data bar, a badge around the value… */
   parts?: CellPart[];
+  flash?: CellFlash;
+  /** Pill colors by value (BUY → green). Values not listed get a neutral pill. */
+  pills?: Readonly<Record<string, string>>;
+  /** The data bar's full length: this column's value in the same row (Filled against Qty). Unset: the column's largest value. */
+  barOf?: string;
 }
 
 /** The editor a cell opens with. Number, date and select take their limits or choices. */
@@ -175,6 +186,27 @@ export interface Rule {
   /** Switched off: kept, not applied. */
   off?: true;
   stop?: true;
+  /** Flash the styled cells when a row starts to match. */
+  flash?: true;
+  /** A colored corner on the styled cells (the first cell of a row), to draw the eye without restyling. */
+  mark?: string;
+}
+
+/** Grid colors a layout can set, each with a light and a dark value. */
+export const THEME_COLORS = ['tickUp', 'tickDown', 'flash', 'rowHover', 'selection', 'rangeFill', 'rangeBorder', 'zebra', 'pinnedRow', 'header', 'gridLines', 'columnHover'] as const;
+export type ThemeColor = (typeof THEME_COLORS)[number];
+export interface ColorPair {
+  light?: string;
+  dark?: string;
+}
+
+/** How tight the grid is: row and header heights and the cell font size move together. */
+export type Density = 'compact' | 'comfortable';
+
+/** The grid's look beyond columns and rules. Unset: the design system's theme. */
+export interface ThemeSettings {
+  density?: Density;
+  colors?: Readonly<Partial<Record<ThemeColor, ColorPair>>>;
 }
 
 /**
@@ -196,6 +228,7 @@ export interface Layout {
   alerts?: readonly Alert[];
   /** AG Grid options, by name, as plain JSON (an expression for expression options such as getRowHeight). */
   options?: Readonly<Record<string, OptionValue>>;
+  theme?: ThemeSettings;
   /** Column arrangement, sort, filters and grouping, captured when the layout is saved. */
   state?: LayoutGridState;
 }
@@ -230,10 +263,27 @@ export const headerPatchSchema: z.ZodType<HeaderPatch> = z.strictObject(
 ) as z.ZodType<HeaderPatch>;
 
 export const cellPartsSchema = z
-  .array(z.enum(['change', 'value', 'bar', 'badge']))
+  .array(z.enum(CELL_PARTS as unknown as [CellPart, ...CellPart[]]))
   .min(1)
-  .max(4)
-  .refine((p) => p.includes('value') && new Set(p).size === p.length, 'Parts must include the value, each once');
+  .max(CELL_PARTS.length)
+  .refine((p) => (p.includes('value') || p.includes('pill')) && new Set(p).size === p.length, 'Parts must include the value or a pill, each once');
+
+export const pillsSchema = z
+  .record(z.string().min(1).max(100), cssColor)
+  .refine((p) => Object.keys(p).length <= 50, 'At most 50 pill colors');
+
+export const cellSettingsSchema: z.ZodType<CellSettings> = z.strictObject({
+  parts: cellPartsSchema.optional(),
+  flash: z.enum(['change', 'tick']).optional(),
+  pills: pillsSchema.optional(),
+  barOf: colIdSchema.optional(),
+});
+
+export const colorPairSchema: z.ZodType<ColorPair> = z.strictObject({ light: cssColor.optional(), dark: cssColor.optional() });
+export const themeSettingsSchema: z.ZodType<ThemeSettings> = z.strictObject({
+  density: z.enum(['compact', 'comfortable']).optional(),
+  colors: z.partialRecord(z.enum(THEME_COLORS), colorPairSchema).optional(),
+});
 
 
 export const groupIdSchema = z.string().regex(/^[\w-]{1,64}$/, 'Letters, digits, - and _ only');
@@ -300,7 +350,7 @@ export const editingSettingsSchema: z.ZodType<EditingSettings> = z.strictObject(
 export const columnLayoutSchema: z.ZodType<ColumnLayout> = z.strictObject({
   format: columnFormatSchema.optional(),
   header: headerSettingsSchema.optional(),
-  cells: z.strictObject({ parts: cellPartsSchema.optional() }).optional(),
+  cells: cellSettingsSchema.optional(),
   editing: editingSettingsSchema.optional(),
 });
 
@@ -331,6 +381,8 @@ export const ruleSchema: z.ZodType<Rule> = z.strictObject({
   style: textFormatSchema,
   off: z.literal(true).optional(),
   stop: z.literal(true).optional(),
+  flash: z.literal(true).optional(),
+  mark: cssColor.optional(),
 });
 
 export const layoutSchema: z.ZodType<Layout> = z.strictObject({
@@ -349,6 +401,7 @@ export const layoutSchema: z.ZodType<Layout> = z.strictObject({
     .refine((a) => new Set(a.map((x) => x.id)).size === a.length, 'Each alert id once')
     .optional(),
   options: optionsSchema.optional(),
+  theme: themeSettingsSchema.optional(),
   state: z
     .strictObject(Object.fromEntries(LAYOUT_STATE_KEYS.map((k) => [k, z.json().optional()])) as Record<LayoutStateKey, z.ZodOptional<z.ZodJSONSchema>>)
     .optional(),

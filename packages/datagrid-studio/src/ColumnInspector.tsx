@@ -49,6 +49,7 @@ import { TextRow, TextSections } from './composites/editor-fields';
 import { EditingTab } from './EditingTab';
 import { FieldRow, Section } from './composites/field-row';
 import { OrderedList } from './composites/ordered-list';
+import { CellCues } from './CellCues';
 import { Stepper } from './composites/stepper';
 import { EditorFooter, EditorHeader, StudioShell } from './composites/studio-shell';
 import { GroupEditor } from './GroupEditor';
@@ -112,6 +113,9 @@ const CELL_PART_LABELS: Record<CellPart, string> = {
   value: 'Value',
   bar: 'Data bar',
   badge: 'Change badge',
+  pill: 'Value as a pill',
+  heat: 'Heat map',
+  spark: 'Sparkline',
 };
 const ICONS: Record<HeaderIcon, { label: string; Icon: LucideIcon }> = {
   dollar: { label: 'Dollar', Icon: DollarSign },
@@ -416,17 +420,22 @@ function ColumnEditor({
                   items={CELL_PARTS.map((id) => ({
                     id,
                     label: CELL_PART_LABELS[id],
-                    locked: id === 'value',
+                    // A pill can stand in for the value; without one the value stays.
+                    locked: id === 'value' && !layout.cells?.parts?.includes('pill'),
                   }))}
                   value={layout.cells?.parts ?? ['value']}
-                  onChange={(parts) =>
+                  onChange={(parts) => {
+                    const next = parts.includes('value') || parts.includes('pill') ? parts : ['value' as const, ...parts];
                     apply({
                       op: 'cells.setParts',
                       columns: ids,
-                      parts: parts.join() === 'value' ? null : parts,
-                    })
-                  }
+                      parts: next.join() === 'value' ? null : next,
+                    });
+                  }}
                 />
+              </Section>
+              <Section title="Live cues">
+                <CellCues controller={controller} ids={ids} cells={layout.cells} columns={columns} colId={colId} />
               </Section>
             </TabsContent>
 

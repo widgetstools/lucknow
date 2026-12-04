@@ -6,6 +6,9 @@
  * or any shadcn theme, once in the app. The fallbacks keep the grid usable without one.
  */
 .wt-datagrid {
+  /* Up and down: tick flashes, heat maps and sparklines. A layout's theme can replace them. */
+  --wt-dg-up: var(--positive, #16a34a);
+  --wt-dg-down: var(--negative, #dc2626);
   --wt-dg-bg: var(--grid, var(--card, #fff));
   --wt-dg-head-bg: var(--grid-toolbar, var(--grid-chrome, var(--chrome, #f7f8fa)));
   --wt-dg-fg: var(--card-foreground, #181d1f);
@@ -1380,4 +1383,61 @@
 }
 .wt-dg-part[data-sign='-1']:is(.wt-dg-part-change, .wt-dg-part-badge) {
   color: var(--negative, #dc2626);
+}
+
+/* Live cues: a changed cell flashes in the direction it moved. */
+.wt-datagrid .ag-cell.wt-dg-up {
+  --ag-value-change-value-highlight-background-color: color-mix(in oklab, var(--wt-dg-up) 38%, transparent);
+}
+.wt-datagrid .ag-cell.wt-dg-down {
+  --ag-value-change-value-highlight-background-color: color-mix(in oklab, var(--wt-dg-down) 38%, transparent);
+}
+.wt-dg-part-pill {
+  --wt-dg-pill: var(--wt-dg-muted);
+  flex: 0 0 auto;
+  padding: 0 6px;
+  border-radius: 2px;
+  line-height: 1.6;
+  font-size: 0.9em;
+  font-weight: 600;
+  color: var(--wt-dg-pill);
+  background: color-mix(in oklab, var(--wt-dg-pill) 16%, transparent);
+}
+.wt-dg-part-pill:empty {
+  display: none;
+}
+/* A tint behind the whole cell, padding included: the cell is the positioned box. */
+.wt-dg-part-heat {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: color-mix(in oklab, var(--wt-dg-up) calc(var(--wt-dg-heat, 0) * 40%), transparent);
+}
+.wt-dg-part-heat[data-sign='-1'] {
+  background: color-mix(in oklab, var(--wt-dg-down) calc(var(--wt-dg-heat, 0) * 40%), transparent);
+}
+.wt-dg-parts:has(.wt-dg-part-heat) > :not(.wt-dg-part-heat) {
+  position: relative;
+}
+.wt-dg-part-spark {
+  flex: 0 0 48px;
+  display: flex;
+}
+.wt-dg-part-spark svg {
+  width: 48px;
+  height: 14px;
+  overflow: visible;
+}
+.wt-dg-part-spark polyline {
+  fill: none;
+  stroke: var(--wt-dg-muted);
+  stroke-width: 1.25;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.wt-dg-part-spark svg[data-sign='1'] polyline {
+  stroke: var(--wt-dg-up);
+}
+.wt-dg-part-spark svg[data-sign='-1'] polyline {
+  stroke: var(--wt-dg-down);
 }

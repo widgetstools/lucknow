@@ -338,6 +338,7 @@ export class ExpressionRuntime<TData = any> {
       this.editedRows.clear();
       rows.forEach((row, i) => this.last.set(ids[i]!, this.tracked.map((c) => this.value(c, row))));
     } else this.noteChanges(rows, ids);
+    this.flashRules(rows, ids, reload);
     for (const fn of this.batchListeners) fn({ rows, ids, reload });
   }
 
@@ -409,6 +410,35 @@ export class ExpressionRuntime<TData = any> {
     this.api?.setGridOption('rowClassRules', { ...this.ownRowRules, ...this.rowRules } as never);
     this.headerOn = new Set();
     this.writeSheet();
+    // Rows that match a flashing rule now don't flash: only rows that start to match later do.
+    this.matched = new Map();
+    const rows: TData[] = [];
+    this.api?.forEachNode((n) => n.data && rows.push(n.data));
+    this.flashRules(rows, rows.map((r) => this.id(r)), true);
+  }
+
+  /** Per flashing rule, the rows it matches, to flash the ones that start to. */
+  private matched = new Map<string, Set<string>>();
+
+  private flashRules(rows: readonly TData[], ids: readonly string[], reload: boolean) {
+    const api = this.api;
+    if (!api) return;
+    for (const rule of this.layoutOf().rules ?? []) {
+      const r = this.rules.get(rule.id);
+      if (!rule.flash || rule.off || rule.target === 'header' || !r?.ok) continue;
+      let set = this.matched.get(rule.id);
+      if (!set || reload) this.matched.set(rule.id, (set = new Set()));
+      const nodes: IRowNode<TData>[] = [];
+      rows.forEach((row, i) => {
+        const id = ids[i]!;
+        if (r.expr.run(row) !== true) return void set.delete(id);
+        if (set.has(id)) return;
+        set.add(id);
+        const node = !reload && api.getRowNode(id);
+        if (node) nodes.push(node);
+      });
+      if (nodes.length) api.flashCells({ rowNodes: nodes, columns: rule.target === 'cells' ? rule.columns : undefined });
+    }
   }
 
   /** The class rules a column's cells get from cell rules (an empty object when none). */
@@ -426,11 +456,17 @@ export class ExpressionRuntime<TData = any> {
     for (const rule of [...(layout.rules ?? [])].reverse()) {
       if (rule.off || !this.rules.get(rule.id)?.ok) continue;
       const body = css(rule.style);
-      if (!body) continue;
-      if (rule.target === 'cells') lines.push(`${root} .ag-cell.${this.cls(rule.id)} { ${body} }`);
-      else if (rule.target === 'row') lines.push(`${root} .ag-row.${this.cls(rule.id)} .ag-cell { ${body} }`);
-      else if (this.headerOn.has(rule.id)) {
-        for (const col of rule.columns ?? []) lines.push(`${root} .ag-header-cell[col-id="${CSS.escape(col)}"] { ${body} }`);
+      // A corner mark: a small triangle in the top right (the row's first cell for row rules).
+      const mark = rule.mark ? `background-image: linear-gradient(225deg, ${rule.mark} 0 5px, transparent 5px) !important;` : '';
+      if (!body && !mark) continue;
+      const cls = this.cls(rule.id);
+      const both = [body, mark].filter(Boolean).join(' ');
+      if (rule.target === 'cells') lines.push(`${root} .ag-cell.${cls} { ${both} }`);
+      else if (rule.target === 'row') {
+        if (body) lines.push(`${root} .ag-row.${cls} .ag-cell { ${body} }`);
+        if (mark) lines.push(`${root} .ag-row.${cls} .ag-cell[aria-colindex="1"] { ${mark.replace('225deg', '135deg')} }`);
+      } else if (this.headerOn.has(rule.id)) {
+        for (const col of rule.columns ?? []) lines.push(`${root} .ag-header-cell[col-id="${CSS.escape(col)}"] { ${both} }`);
       }
     }
     this.sheet.textContent = lines.join('\n');

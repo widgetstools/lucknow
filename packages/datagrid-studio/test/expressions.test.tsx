@@ -136,6 +136,20 @@ describe('Rules', () => {
     expect(controller.layout.rules).toBeUndefined();
   });
 
+  it('flashes a rule’s cells when a row starts to match, and marks a corner', () => {
+    const { controller } = setup({ section: 'rules' });
+    fireEvent.click(screen.getAllByRole('button', { name: 'New rule' })[0]!);
+    fireEvent.click(screen.getByRole('switch', { name: 'Flash when a row starts to match' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Corner mark/ }));
+    fireEvent.click(screen.getByRole('option', { name: 'Warning' }));
+    expect(controller.layout.rules![0]).toMatchObject({ flash: true, mark: 'var(--warning, #d4a017)' });
+    fireEvent.click(screen.getByRole('button', { name: 'Reset corner mark' }));
+    expect(controller.layout.rules![0]!.mark).toBeUndefined();
+    // Header rules read no row: they never flash.
+    fireEvent.click(screen.getByRole('radio', { name: 'Header' }));
+    expect(screen.queryByRole('switch', { name: 'Flash when a row starts to match' })).toBeNull();
+  });
+
   it('reorders rules with Alt+arrow keys', () => {
     const { controller } = setup({ section: 'rules' });
     const add = () => fireEvent.click(screen.getAllByRole('button', { name: 'New rule' })[0]!);
@@ -324,5 +338,21 @@ describe('Grid options', () => {
     fireEvent.click(screen.getByRole('radio', { name: /^Changed/ }));
     expect(within(list).getAllByRole('listitem').map((li) => li.querySelector('[data-option]')!.getAttribute('data-option'))).toEqual(['getRowHeight', 'rowHeight', 'statusBar', 'tooltipTrigger']);
     expect(screen.queryByRole('button', { name: 'Back to columns' })).toBeNull();
+  });
+
+  it('sets density and light and dark colors under Appearance', () => {
+    const { controller } = setup({ section: 'options' });
+    fireEvent.click(screen.getByRole('radio', { name: 'Appearance' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Compact' }));
+    expect(controller.layout.theme).toEqual({ density: 'compact' });
+    fireEvent.click(screen.getByRole('button', { name: /^Tick up, dark/ }));
+    fireEvent.click(screen.getByRole('option', { name: 'Info' }));
+    expect(controller.layout.theme?.colors).toEqual({ tickUp: { dark: 'var(--info, #2563eb)' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Reset tick up' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Normal' }));
+    expect(controller.layout.theme).toBeUndefined();
+    // Searching goes back to the options.
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search grid options' }), { target: { value: 'rowHeight' } });
+    expect(screen.getByRole('list', { name: 'Grid options' })).toBeTruthy();
   });
 });

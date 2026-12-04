@@ -272,8 +272,12 @@ saved with the layout:
 - **Header**: label and tooltip, text style, fill, alignment, an icon before or after the label,
   and which header parts show, in which order (label, sort indicator, filter button, menu button).
 - **Cells**: font, size, weight, italic, underline, letter case, color, fill, alignment, borders
-  per side (1–3px, solid, dashed or dotted, any color), and cell parts: a change arrow, the value,
-  a data bar and a change badge, in any order.
+  per side (1–3px, solid, dashed or dotted, any color), and cell parts in any order: a change
+  arrow, the value or the value as a pill (a color per value, such as BUY and SELL), a data bar
+  (against the column's largest value or another column, such as Filled against Qty), a change
+  badge, a heat map tint and a sparkline of the row's last 30 values.
+- **Live cues**: a changed cell flashes, or flashes green when it went up and red when it went
+  down (`enableCellChangeFlash` with a class per direction).
 - **Format**: number style, decimals, separators, K/M/B scale, negatives as -1.00 or (1.00), red
   for negatives, a prefix and suffix, and templates.
 - **Groups**: a header over some columns. The group editor has the column editor's shape: on
@@ -302,7 +306,9 @@ expression editor:
 - **Rules**: "Rules…" in the column menu or the sheet's ⋯ menu. Each colors matching cells of some
   columns, whole rows, or headers (a header rule reads aggregates, not rows), with a live match count;
   rules are checked top to bottom, the first wins where two match, and "stop" keeps later rules off
-  what it matches.
+  what it matches. A rule can also flash its cells when a row starts to match (`flashCells`, not
+  for rows that already matched) and put a colored mark in the cell's top right corner (a row
+  rule: the row's first cell).
 
 `ExpressionRuntime` (one per grid) compiles them against the grid's columns. Calculated columns
 become columns with a value getter; rules become `cellClassRules` and `rowClassRules` plus one
@@ -400,6 +406,12 @@ theme is its `agGridTheme`, and the toolbars use its CSS variables, which have s
 Dark mode follows the page: add the `dark` class to `<html>` (shadcn's convention, e.g. next-themes
 or `useColorScheme()`), and the grid switches its AG Grid mode to match. `colorScheme="dark"` or
 `"light"` forces one grid regardless of the page.
+
+A layout can set its own **density** (compact or comfortable: row height, header height and font
+size together) and **grid colors** (tick up and down, change flash, hover, selection, range,
+alternate and pinned rows, header, grid lines), each with a light and a dark value. Colors go in a
+stylesheet scoped to the grid; the heights are set as grid options, over the app's own unless the
+layout's grid options set them, and clearing the density puts the app's back.
 
 To use a different grid theme, pass it in `gridOptions.theme`, e.g. the design system's
 `agGridCssVarTheme`, or one made with `createAgGridTheme({ params: { spacing: 4 } })`.

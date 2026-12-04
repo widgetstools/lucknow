@@ -4,7 +4,7 @@
  * the grid lines, the sheet losing contrast. Update the references with `npm run test:visual:update`
  * after a change you mean to make, and look at the new images before committing them.
  */
-import type { GridOptions } from 'ag-grid-community';
+import type { GridApi, GridOptions } from 'ag-grid-community';
 import { StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -27,7 +27,8 @@ afterEach(() => {
   localStorage.clear();
 });
 
-async function show(scheme: 'dark' | 'light') {
+async function show(scheme: 'dark' | 'light', withSeed: object = seed): Promise<GridApi<Order>> {
+  let api: GridApi<Order> | null = null;
   document.documentElement.classList.toggle('dark', scheme === 'dark');
   document.body.style.margin = '0';
   const host = document.createElement('div');
@@ -38,14 +39,46 @@ async function show(scheme: 'dark' | 'light') {
   root = createRoot(host);
   root.render(
     <StrictMode>
-      <DataGrid<Order> title="Orders" gridId={`visual-${scheme}`} seed={seed} studio={() => import('@widgetstools/datagrid-studio')} gridOptions={gridOptions} colorScheme={scheme} />
+      <DataGrid<Order>
+        title="Orders"
+        gridId={`visual-${scheme}`}
+        seed={withSeed as typeof seed}
+        studio={() => import('@widgetstools/datagrid-studio')}
+        gridOptions={gridOptions}
+        colorScheme={scheme}
+        onGridReady={(a) => (api = a)}
+      />
     </StrictMode>,
   );
   await expect.element(page.getByRole('gridcell', { name: 'ORD-000001' })).toBeVisible();
   await document.fonts.ready;
   // The pointer stays where the last test left it: park it in the corner, off every row.
   await userEvent.hover(page.elementLocator(host), { position: { x: 1, y: 1 } });
+  return api!;
 }
+
+/** A seed whose grid opens with live cues: side pills, qty bars and a corner mark, price sparklines and heat, compact rows. */
+const cuesSeed = (scheme: string) => ({
+  seedVersion: 1,
+  grids: {
+    [`visual-${scheme}`]: {
+      defaultLayout: 'cues',
+      layouts: [
+        {
+          id: 'cues',
+          name: 'Live cues',
+          columns: {
+            side: { cells: { parts: ['pill'], pills: { BUY: 'var(--positive, #16a34a)', SELL: 'var(--negative, #dc2626)' } } },
+            qty: { cells: { parts: ['value', 'bar'] } },
+            price: { cells: { parts: ['value', 'spark', 'heat'], flash: 'tick' } },
+          },
+          rules: [{ id: 'big', name: 'Big', target: 'cells', columns: ['qty'], when: '[Qty] > 5000', style: {}, mark: 'var(--warning, #d4a017)' }],
+          theme: { density: 'compact' },
+        },
+      ],
+    },
+  },
+});
 
 describe.each(['dark', 'light'] as const)('%s', (scheme) => {
   it('draws the header band, column dividers and row lines', async () => {
@@ -119,5 +152,16 @@ describe.each(['dark', 'light'] as const)('%s', (scheme) => {
     await page.getByRole('combobox', { name: 'Search actions' }).fill('row');
     await expect.element(palette.getByRole('option').first()).toBeVisible();
     await expect.element(palette).toMatchScreenshot(`palette-${scheme}`);
+  });
+  it('draws live cues: pills, bars, corner marks, sparklines and heat, in compact rows', async () => {
+    const api = await show(scheme, cuesSeed(scheme));
+    // Three moves for the first rows' prices, so each draws a line.
+    for (const step of [1.01, 0.99, 1.02]) {
+      const update: Order[] = [];
+      api.forEachNode((n) => n.data && n.rowIndex! < 6 && update.push({ ...n.data, price: Math.round(n.data.price * step * 100) / 100 }));
+      api.applyTransaction({ update });
+    }
+    await expect.element(page.getByRole('gridcell', { name: 'BUY' }).first()).toBeVisible();
+    await expect.element(page.getByRole('treegrid').or(page.getByRole('grid')).first()).toMatchScreenshot(`cues-${scheme}`);
   });
 });
