@@ -72,6 +72,8 @@ export function ToolbarMenu({ label, trigger, title, disabled, active, caret = t
       return;
     }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    // Left and right move the caret in a text field.
+    if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && (e.target as HTMLElement).tagName === 'INPUT') return;
     const items = [...(menu.current?.querySelectorAll<HTMLElement>(ITEM_SELECTOR) ?? [])];
     const i = items.indexOf(document.activeElement as HTMLElement);
     const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1;

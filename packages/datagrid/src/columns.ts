@@ -32,6 +32,7 @@ import {
   type InlineStyle,
 } from './format';
 import type { Batch, ExpressionRuntime } from './expressions';
+import { excelClass } from './excel';
 import type { EditingDefs } from './editing';
 import { groupDefs, same } from './groups';
 
@@ -363,13 +364,13 @@ export class ColumnSync {
   }
 
   private format(id: string): ColumnFormat | undefined {
-    return this.columnOf(id)?.format;
+    return this.store ? this.store.get(id) : this.columnOf(id)?.format;
   }
 
   /** What the layout wants for a column, given the column's own definition. */
   private wanted(id: string, own: Patch, def: ColDef): Patch {
     const column = this.columnOf(id);
-    const f = column?.format;
+    const f = this.format(id);
     const h = f?.header;
     const want: Patch = {};
     const settings = column?.header;
@@ -391,7 +392,7 @@ export class ColumnSync {
     if (f) this.styled.add(id);
     if (this.styled.has(id)) {
       const ownStyle = own.cellStyle as StyleSource;
-      if (f?.signColors || typeof ownStyle === 'function') {
+      if (f?.signColors || f?.code || typeof ownStyle === 'function') {
         want.cellStyle = this.callback(`cs:${id}`, ownStyle, () => (p: CellClassParams) => {
           const base = typeof ownStyle === 'function' ? ownStyle(p as never) : ownStyle;
           return mergeStyle(base, cellStyleOf(this.format(id), p.value));
@@ -406,6 +407,8 @@ export class ColumnSync {
       want.cellClassRules = {
         ...own.cellClassRules,
         ...(this.styled.has(id) && { 'wt-dg-bordered': this.callback(`cr:${id}`, null, () => () => cellClassesOf(this.format(id)).includes('wt-dg-bordered')) }),
+        // For Excel export: the column's style in the file finds its cells by this class.
+        ...(this.styled.has(id) && { [excelClass(id)]: this.callback(`xc:${id}`, null, () => () => !!this.format(id)) }),
         ...ticks,
         ...rules,
       };

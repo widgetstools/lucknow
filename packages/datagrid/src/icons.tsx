@@ -16,6 +16,7 @@ import {
   Group,
   Hash,
   History,
+  Keyboard,
   Italic,
   Layers,
   ListFilter,
@@ -55,6 +56,7 @@ const icon = (Icon: LucideIcon) => () => <Icon size={15} strokeWidth={1.75} aria
 export const Icons = {
   lock: icon(Lock),
   history: icon(History),
+  keyboard: icon(Keyboard),
   save: icon(Save),
   columns: icon(Columns3),
   filter: icon(ListFilter),

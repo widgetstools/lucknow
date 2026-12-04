@@ -44,6 +44,10 @@ export {
   alertSchema,
   editCheckSchema,
   editingSettingsSchema,
+  editKeySchema,
+  editSettingsSchema,
+  type EditKey,
+  type EditSettings,
   editorSettingsSchema,
   EDITOR_TYPES,
   type Alert,
@@ -83,6 +87,9 @@ export {
   type Layout,
   type OptionValue,
   optionsSchema,
+  formatTemplateSchema,
+  templateIdSchema,
+  type FormatTemplateDef,
 } from './layout';
 export { AG_GRID_VERSION, OPTION_KINDS, optionIssue, optionKind } from './options/check';
 export type { OptionInfo, OptionKind } from './options/types';
@@ -112,6 +119,9 @@ export {
   type LayoutFile,
   type LayoutFileEntry,
 } from './file';
-export { BORDERS, FILL_COLORS, FONT_SIZES, NUMBER_STYLES, TEMPLATES, TEXT_COLORS, type FormatTemplate, type Swatch } from './presets';
-export { formatNumber, formatTick32 } from './number';
+export { BORDERS, CURRENCIES, DATE_FORMATS, FILL_COLORS, FONT_SIZES, NUMBER_STYLES, TEMPLATES, TEXT_COLORS, type FormatTemplate, type Swatch } from './presets';
+export { excelFormat, formatDuration, formatNumber, formatTick32, formatTicks, formatValue } from './number';
+export { codeIssue, formatCode, isDateCode, parseCode, toDate } from './code';
+export { findTemplate, mergeFormats, resolveFormat, templateIdFor } from './templates';
 export * from './expr';
+export { EDIT_OPS, EDIT_SYMBOLS, applyEdit, describeEdit, parseAmount, type EditOp } from './edits';

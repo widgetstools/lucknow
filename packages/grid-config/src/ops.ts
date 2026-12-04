@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { describeEdit } from './edits';
 import {
   compactFormat,
   formatPatchSchema,
@@ -23,10 +24,13 @@ import {
   GROUP_SHOWS,
   expressionSchema,
   groupIdSchema,
+  templateIdSchema,
   ruleSchema,
   alertSchema,
   editCheckSchema,
+  editKeySchema,
   editorSettingsSchema,
+  type EditSettings,
   type Alert,
   type CalculatedColumn,
   type EditCheck,
@@ -44,6 +48,8 @@ import {
   type OptionValue,
 } from './layout';
 import { optionIssue } from './options/check';
+import { TEMPLATES } from './presets';
+import { findTemplate } from './templates';
 import { cssColor, valueFormatPatchSchema, type ValueFormat } from './format';
 
 /** What `explain()` may ask about the grid: display names of columns and groups. */
@@ -53,6 +59,7 @@ export interface ExplainContext {
   ruleName?: (ruleId: string) => string | undefined;
   calcName?: (calcId: string) => string | undefined;
   alertName?: (alertId: string) => string | undefined;
+  templateName?: (templateId: string) => string | undefined;
 }
 
 /**
@@ -100,6 +107,10 @@ const NUMBER_STYLE_NAMES: Record<string, string> = {
   bps: 'basis points',
   scientific: 'scientific',
   tick32: 'bond 32nds',
+  tick128: 'bond 32nds and quarters',
+  tick256: 'bond 32nds and eighths',
+  accounting: 'accounting',
+  duration: 'duration',
 };
 
 export function describeKey(key: string, value: unknown): string {
@@ -160,6 +171,10 @@ export function describeKey(key: string, value: unknown): string {
       return off ? 'no thousands separators' : 'thousands separators';
     case 'signColors':
       return off ? 'not colored by sign' : 'colored by sign';
+    case 'currency':
+      return off ? 'US dollars' : `in ${value}`;
+    case 'code':
+      return off ? 'no format code' : `format code ${value}`;
     default:
       return key;
   }
@@ -262,8 +277,75 @@ export const formatClearAll = defineOp(
   {},
   {
     apply: (layout) =>
-      Object.keys(layout.columns).reduce((l, id) => setFormat(l, id, undefined), layout),
+      Object.keys(layout.columns).reduce((l, id) => setTemplates(setFormat(l, id, undefined), id, undefined), layout),
     explain: () => 'All column formats cleared',
+  },
+);
+
+/* ───────────── Format templates ───────────── */
+
+function setTemplates(layout: Layout, colId: string, templates: string[] | undefined): Layout {
+  const current = layout.columns[colId];
+  const next = templates?.length ? templates : undefined;
+  if (sameJson(current?.templates, next)) return layout;
+  return withColumn(layout, colId, { ...current, templates: next });
+}
+
+const BUILT_IN_NAMES = new Map(TEMPLATES.map((t) => [t.id, t.label]));
+const templateName = (id: string, ctx: ExplainContext) => ctx.templateName?.(id) ?? BUILT_IN_NAMES.get(id) ?? id;
+
+export const templateSave = defineOp(
+  'template.save',
+  { id: templateIdSchema, name: z.string().trim().min(1).max(100), format: columnFormatSchema },
+  {
+    apply: (layout, op) => {
+      const format = compactFormat(op.format) ?? {};
+      const next = { name: op.name, format };
+      if (sameJson(layout.templates?.[op.id], next)) return layout;
+      return { ...layout, templates: { ...layout.templates, [op.id]: next } };
+    },
+    explain: (op) => `Template “${op.name}” saved: ${describe(op.format)}`,
+  },
+);
+
+export const templateRemove = defineOp(
+  'template.remove',
+  { id: templateIdSchema },
+  {
+    apply: (layout, op) => {
+      if (!layout.templates?.[op.id]) return layout;
+      const { [op.id]: _gone, ...rest } = layout.templates;
+      const without: Layout = { ...layout, templates: Object.keys(rest).length ? rest : undefined };
+      if (!without.templates) delete (without as { templates?: unknown }).templates;
+      // Columns that used it lose it.
+      return Object.entries(layout.columns).reduce(
+        (l, [id, c]) => (c.templates?.includes(op.id) ? setTemplates(l, id, c.templates.filter((t) => t !== op.id)) : l),
+        without,
+      );
+    },
+    explain: (op, ctx) => `Template “${templateName(op.id, ctx)}” deleted`,
+  },
+);
+
+export const formatAddTemplate = defineOp(
+  'format.addTemplate',
+  { columns, template: templateIdSchema },
+  {
+    // A template the layout doesn't know is left out; one already on a column moves to the top.
+    apply: (layout, op) =>
+      findTemplate(layout, op.template)
+        ? op.columns.reduce((l, id) => setTemplates(l, id, [...(l.columns[id]?.templates ?? []).filter((t) => t !== op.template), op.template]), layout)
+        : layout,
+    explain: (op, ctx) => `${columnList(op.columns, ctx)}: ${templateName(op.template, ctx)} template added`,
+  },
+);
+
+export const formatRemoveTemplate = defineOp(
+  'format.removeTemplate',
+  { columns, template: templateIdSchema },
+  {
+    apply: (layout, op) => op.columns.reduce((l, id) => setTemplates(l, id, l.columns[id]?.templates?.filter((t) => t !== op.template)), layout),
+    explain: (op, ctx) => `${columnList(op.columns, ctx)}: ${templateName(op.template, ctx)} template removed`,
   },
 );
 
@@ -838,6 +920,65 @@ export const optionsReset = defineOp(
   },
 );
 
+/* ───────────── Bulk edits ───────────── */
+
+function withEdit(layout: Layout, edit: EditSettings): Layout {
+  const { edit: _e, ...rest } = layout;
+  if (sameJson(layout.edit ?? {}, edit)) return layout;
+  return Object.keys(edit).length ? { ...rest, edit } : rest;
+}
+
+/** How many cells a change may touch before it asks, and k/M/B shorthand; `null` puts the default back. */
+export const editUpdate = defineOp(
+  'edit.update',
+  { patch: z.strictObject({ confirmAbove: z.number().int().min(1).max(1_000_000).nullable(), shorthand: z.boolean().nullable() }).partial() },
+  {
+    apply: (layout, op) => {
+      const edit: Record<string, unknown> = { ...layout.edit };
+      if (op.patch.confirmAbove !== undefined) edit.confirmAbove = op.patch.confirmAbove ?? undefined;
+      if (op.patch.shorthand !== undefined) edit.shorthand = op.patch.shorthand === false ? false : undefined;
+      for (const k of Object.keys(edit)) if (edit[k] === undefined) delete edit[k];
+      return withEdit(layout, edit as EditSettings);
+    },
+    explain: (op) =>
+      listWords(
+        [
+          op.patch.confirmAbove !== undefined && `bulk edits ask above ${op.patch.confirmAbove ?? 50} cells`,
+          op.patch.shorthand !== undefined && `k/M/B shorthand ${op.patch.shorthand === false ? 'off' : 'on'}`,
+        ].filter(Boolean) as string[],
+      ) || 'bulk edits unchanged',
+  },
+);
+
+/** Adds an edit key, or replaces the one with its id. */
+export const editSaveKey = defineOp(
+  'edit.saveKey',
+  { key: editKeySchema },
+  {
+    apply: (layout, op) => {
+      const keys = layout.edit?.keys ?? [];
+      const at = keys.findIndex((k) => k.id === op.key.id);
+      return withEdit(layout, { ...layout.edit, keys: at < 0 ? [...keys, op.key] : keys.map((k, i) => (i === at ? op.key : k)) });
+    },
+    explain: (op, ctx) => `${op.key.key} key: ${describeEdit(op.key.op, op.key.value)}${op.key.columns ? ` on ${columnList(op.key.columns, ctx)}` : ''}`,
+  },
+);
+
+export const editRemoveKey = defineOp(
+  'edit.removeKey',
+  { id: z.string() },
+  {
+    apply: (layout, op) => {
+      const keys = layout.edit?.keys ?? [];
+      if (!keys.some((k) => k.id === op.id)) return layout;
+      const { keys: _k, ...edit } = layout.edit!;
+      const rest = keys.filter((k) => k.id !== op.id);
+      return withEdit(layout, rest.length ? { ...edit, keys: rest } : edit);
+    },
+    explain: () => 'edit key removed',
+  },
+);
+
 /* ───────────── Theme ───────────── */
 
 const THEME_NAMES: Record<(typeof THEME_COLORS)[number], string> = {
@@ -904,6 +1045,10 @@ export const OPERATIONS = [
   formatClearHeader,
   formatSet,
   formatClearAll,
+  templateSave,
+  templateRemove,
+  formatAddTemplate,
+  formatRemoveTemplate,
   headerUpdate,
   cellsSetParts,
   cellsUpdate,
@@ -934,6 +1079,9 @@ export const OPERATIONS = [
   optionsSet,
   optionsReset,
   themeUpdate,
+  editUpdate,
+  editSaveKey,
+  editRemoveKey,
   groupSetKeepTogether,
   groupRemove,
 ] as const;

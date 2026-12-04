@@ -236,7 +236,7 @@ describe('DataGrid', () => {
     act(() => api().setFocusedCell(0, 'price'));
     await nextFrame();
     fireEvent.click(screen.getByRole('button', { name: 'Templates' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: /^P&L/ }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /^P&L/ }));
     const node = api().getDisplayedRowAtIndex(0)!;
     await waitFor(() => expect(api().getCellValue({ rowNode: node, colKey: 'price', useFormatter: true })).toBe((228.5).toLocaleString(undefined, { minimumFractionDigits: 2 })));
     expect(screen.getByRole('button', { name: 'Color by sign' }).getAttribute('aria-pressed')).toBe('true');
@@ -250,6 +250,37 @@ describe('DataGrid', () => {
     await nextFrame();
     expect(screen.getByRole('button', { name: 'Format painter' }).getAttribute('aria-pressed')).not.toBe('true');
     expect(screen.getByRole('button', { name: 'Align right' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('stacks templates, saves one from a column, and writes dates', async () => {
+    const { api } = await renderGrid();
+    act(() => api().setFocusedCell(0, 'price'));
+    await nextFrame();
+    const open = () => fireEvent.click(screen.getByRole('button', { name: 'Templates' }));
+    open();
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /^Price/ }));
+    open();
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /^Highlight/ }));
+    open();
+    expect(screen.getByRole('menuitemradio', { name: /^Price/ }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('menuitemradio', { name: /^Highlight/ }).getAttribute('aria-checked')).toBe('true');
+    // Saved from what the column shows: both templates together.
+    fireEvent.change(screen.getByRole('textbox', { name: 'New template name' }), { target: { value: 'House price' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    open();
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /^Highlight/ }));
+    expect(cellStyle(api(), 'price').fontWeight).toBe('');
+    open();
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'House price' }));
+    expect(cellStyle(api(), 'price').fontWeight).toBe('700');
+
+    // A date format on a text column of times.
+    act(() => api().setFocusedCell(0, 'name'));
+    await nextFrame();
+    fireEvent.click(screen.getByRole('button', { name: /^Number format/ }));
+    expect(screen.queryByRole('menuitemradio', { name: /^Currency/ })).toBeNull();
+    fireEvent.click(screen.getAllByRole('menuitemradio', { name: /^ISO/ })[0]!);
+    expect(screen.getByRole('button', { name: /^Number format/ }).getAttribute('title')).toBe('Number format: Date ISO');
   });
 
   it('undoes and redoes format changes from the toolbar, by button and by key', async () => {

@@ -54,7 +54,33 @@ export const NUMBER_STYLES: { value: NumberStyle | undefined; label: string; sho
   { value: 'percent', label: 'Percent', short: 'PCT', example: '12.35%' },
   { value: 'bps', label: 'Basis points', short: 'BPS', example: '125 bp' },
   { value: 'scientific', label: 'Scientific', short: 'SCI', example: '1.23E3' },
+  { value: 'accounting', label: 'Accounting', short: 'ACCT', example: '($1,234.50)' },
   { value: 'tick32', label: 'Bond 32nds', short: 'TICK32', example: '99-16+' },
+  { value: 'tick128', label: 'Bond 32nds and quarters', short: 'TICK128', example: '99-162' },
+  { value: 'tick256', label: 'Bond 32nds and eighths', short: 'TICK256', example: '99-163' },
+  { value: 'duration', label: 'Duration (seconds)', short: 'DUR', example: '1:02:03' },
+];
+
+/** Currencies offered first; any ISO 4217 code can be typed. */
+export const CURRENCIES = ['USD', 'EUR', 'GBP', 'JPY', 'CHF', 'CAD', 'AUD', 'HKD', 'SGD', 'CNY', 'INR', 'SEK', 'NOK'];
+
+/** Date and time formats, as Excel codes. */
+export const DATE_FORMATS: { group: 'Date' | 'Date and time' | 'Time'; label: string; code: string }[] = [
+  { group: 'Date', label: 'ISO', code: 'yyyy-mm-dd' },
+  { group: 'Date', label: 'Day-Mon-Year', code: 'dd-mmm-yyyy' },
+  { group: 'Date', label: 'Day-Mon-YY', code: 'dd-mmm-yy' },
+  { group: 'Date', label: 'UK', code: 'dd/mm/yyyy' },
+  { group: 'Date', label: 'US', code: 'mm/dd/yyyy' },
+  { group: 'Date', label: 'Long', code: 'd mmmm yyyy' },
+  { group: 'Date', label: 'Weekday', code: 'dddd, d mmmm yyyy' },
+  { group: 'Date and time', label: 'ISO', code: 'yyyy-mm-dd hh:mm:ss' },
+  { group: 'Date and time', label: 'ISO minutes', code: 'yyyy-mm-dd hh:mm' },
+  { group: 'Date and time', label: 'Day-Mon-Year', code: 'dd-mmm-yyyy hh:mm:ss' },
+  { group: 'Date and time', label: 'US 12-hour', code: 'mm/dd/yyyy h:mm AM/PM' },
+  { group: 'Time', label: 'Seconds', code: 'hh:mm:ss' },
+  { group: 'Time', label: 'Milliseconds', code: 'hh:mm:ss.000' },
+  { group: 'Time', label: 'Minutes', code: 'hh:mm' },
+  { group: 'Time', label: '12-hour', code: 'h:mm AM/PM' },
 ];
 
 export interface FormatTemplate {

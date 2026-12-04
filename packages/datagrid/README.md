@@ -8,7 +8,7 @@ A React component that hosts a **vanilla JavaScript AG Grid Enterprise** grid (c
 │ Main toolbar         title · row count · panels · sizing · export
 │ Format toolbar       style · colors · number formats · presets│
 │ Quick filter toolbar search all columns · "N of M rows"      │  head: each toolbar
-│ Edit toolbar         editing on/off · add · delete · undo/redo│  can be hidden
+│ Edit toolbar         editing · rows · edit bar · keys · journal│  can be hidden
 │ Custom toolbar       your children                           │
 ├──────────────────────────────────────────────────────────────┤
 │                                                              │
@@ -172,7 +172,7 @@ These are merged under your `gridOptions`, so anything you set wins:
 - `rowSelection: { mode: 'multiRow', checkboxes: false, headerCheckbox: false, enableClickSelection: true }`
 - `cellSelection: true`, so cell ranges choose the columns the format toolbar formats
   (click and Ctrl/Shift-click select rows for Delete)
-- `undoRedoCellEditing: true`
+- `undoRedoCellEditing: false`: the edit journal undoes cell edits instead (see Bulk edits and the journal)
 - `sideBar: { toolPanels: ['columns', 'filters'], hiddenByDefault: true }` (opened by the main toolbar)
 - `defaultColDef.filter: true`
 - `invalidEditValueMode: 'block'`, so a value a check refuses keeps the editor open with the message
@@ -197,9 +197,9 @@ The count box shows how many columns are selected, and the name box shows the fi
 | Align left / center / right, font size | Alignment and a font size from 9 to 20px |
 | Text color, fill color, borders | Colors from the design tokens, so they follow light and dark mode; a border on all sides or one side |
 | $ · % · # | Currency (USD), percent, thousands separator |
-| Number format menu (`# TICK32`) | General, Number, Currency, Percent, Basis points, Scientific, Bond 32nds (`99-16+`) |
+| Number format menu (`# TICK32`) | Numbers (numeric columns): General, Number, Currency, Accounting, Percent, Basis points, Scientific, Bond 32nds (`99-16+`), 32nds and quarters or eighths (`99-162`), Duration (`1:02:03`). Dates and times (any column): ISO, Day-Mon-Year, UK, US, long and weekday dates, date and time, and times to the millisecond, as Excel codes |
 | Fewer / more decimals | Decimal places, starting from 2 |
-| Templates | Price, Quantity, Notional, P&L, Change %, Spread, Bond price, Highlight, Subtle. A template replaces the column's format |
+| Templates | Price, Quantity, Notional, P&L, Change %, Spread, Bond price, Highlight, Subtle, and the layout's saved templates. Picking one stacks it on the selected columns (ticked when on, picked again to take it off); the column's own settings win over its templates. "Save this look as…" saves what the first column shows as a template (the same name updates it) |
 | Auto | Format from the data: numbers right-aligned with the decimals they use (up to 4) and separators for large values; text left-aligned |
 | Format painter | Copies the first selected column's format; select other columns to paint it on |
 | ƒ Color by sign | Positive numbers green, negative red |
@@ -223,7 +223,8 @@ filters are set.
 
 **Edit.** Editing on/off sets `defaultColDef.editable` (a column's own `editable` still wins). Add row
 inserts `newRow()` at the top and, when editing is on, starts editing its first editable cell. Delete
-removes the selected rows. Undo and Redo undo cell edits (format changes have their own undo, in the format toolbar).
+removes the selected rows. The edit bar, Keys and the journal follow, under Bulk edits and the journal.
+Undo and Redo undo cell edits (format changes have their own undo, in the format toolbar).
 
 All grid changes go through AG Grid's transaction API, so `getRowId` is recommended for
 predictable updates.
@@ -278,8 +279,10 @@ saved with the layout:
   badge, a heat map tint and a sparkline of the row's last 30 values.
 - **Live cues**: a changed cell flashes, or flashes green when it went up and red when it went
   down (`enableCellChangeFlash` with a class per direction).
-- **Format**: number style, decimals, separators, K/M/B scale, negatives as -1.00 or (1.00), red
-  for negatives, a prefix and suffix, and templates.
+- **Format**: number style (with any ISO currency, accounting, finer bond ticks and durations),
+  decimals, separators, K/M/B scale, negatives as -1.00 or (1.00), red for negatives, a prefix and
+  suffix, date and time formats, an Excel format code (`#,##0.00;[Red](#,##0.00)`), and stacked
+  templates, built-in or saved in the layout.
 - **Groups**: a header over some columns. The group editor has the column editor's shape: on
   **Columns**, the label, the members (add, remove) and when each shows (Always, Open or Closed:
   any Open or Closed column gives the header an open/close button), and Keep together; on
@@ -350,6 +353,40 @@ Live cues stay inside the same budget: on a 50,000-row book, a 500-row price bat
 sparkline, heat, change arrow, data bar, pills, a flashing and marking rule and a rule format takes
 about 1 ms more than on a plain grid (`test/visual/budget.test.tsx`, in Chromium, fails over 2 ms).
 Data bars and heat keep each column's largest value from the batches rather than reading every row.
+
+## Bulk edits and the journal
+
+The edit toolbar's **edit bar** changes many cells at once: pick = + − × ÷, type an amount (`1.01`,
+`-5`, `1,250`, and with k/M/B shorthand `1.5k`, `2M`) and press Enter or Apply. It goes to a range of
+more than one cell, else the selected rows in the focused column, else the focused cell; the bar shows
+how many. Set also takes text for text columns.
+
+Each cell is checked before anything is written, as if typed: the cell must be editable (editing on,
+and the column's who-can-edit), not calculated, a number for + − × ÷ (and not ÷ 0), within the number
+editor's lowest and highest, and passing the column's blocking checks. A change of up to 50 cells
+(the layout's `edit.confirmAbove`) with nothing refused goes straight in. A bigger one, or one that
+leaves cells alone, opens a **preview** first: the count, the first five cells before → after, and
+how many cells are left alone and why ("500 cells left alone: Price must be above zero"). Apply writes
+every row in one transaction, so live updates, rules, cues and alerts see one batch.
+
+**Keys** binds + and − (nudges) and letters (shortcuts, H → × 100) to an operation and an amount,
+on the focused column or every number column, optionally only on rows an expression picks (`when`).
+They act on the same cells as the bar while a grid cell has focus and no editor is open; a letter
+that a key binds no longer starts the editor there. A new layout has none, so a stray key never edits
+a cell. The same menu sets how many cells a change may touch before it asks. Keys and the threshold
+live in the layout (`edit`, ops `edit.saveKey`, `edit.removeKey`, `edit.update`).
+
+The **journal** (the "N to undo" menu) lists every edit, newest first: time, source (Cell, Paste,
+Fill, Edit bar, Nudge, Shortcut, App), what, how many cells, the row, before and after for one cell,
+and Done or Undone. A paste or fill of many cells is one entry. Undo, Redo, ⌘Z / Ctrl+Z and
+⌘⇧Z / Ctrl+Y (while the grid has focus) and **Undo to here** undo and redo whole entries, writing
+the values back in one transaction. It keeps the latest 200 entries for this session; it is not saved.
+`useDataGrid().journal` is the `EditJournal`: `plan(op, value)`, `apply(plan)`, `undo()`, `redo()`,
+`undoTo(id)`, `entries` and `subscribe(fn)`, for your own edit controls.
+
+Repricing 500 selected orders (× 1.01) is one previewed, checked change, one journal entry and one
+undo; the click, the write and the repaint take well under half a second on a 2,000-row book
+(`test/visual/edits.test.tsx`).
 
 ## Grid options and the command palette
 
@@ -423,10 +460,23 @@ layout's grid options set them, and clearing the density puts the app's back.
 To use a different grid theme, pass it in `gridOptions.theme`, e.g. the design system's
 `agGridCssVarTheme`, or one made with `createAgGridTheme({ params: { spacing: 4 } })`.
 
+## Excel export
+
+Every Excel export (the toolbar's, the palette's, or the app's own `api.exportDataAsExcel()` and
+`getDataAsExcel()`) carries the layout's look: each column's number format as an Excel number
+format code, so prices, quantities and P&L stay numbers in the file (`"€"#,##0.00`,
+`[Color10]#,##0;[Red]-#,##0;#,##0` for sign colors, `[h]:mm:ss` for durations); dates and times as
+date cells with their code; the column's text style and fill; and cells rules' fills and text.
+Colors resolve as the grid shows them, with any tint laid over white. What Excel can't write (bond
+ticks, decimals left to the value, a rule's number format) goes as the text the grid shows. Row
+rules stay on screen only. An app's own `excelStyles` and `processCellCallback` still apply (its
+callback replaces ours).
+
 ## Exports
 
 - `DataGrid` and its props type `DataGridProps`
-- `useDataGrid()` returns `{ api, formats, layouts, openInspector, newRow, exportFileName }` inside `<DataGrid>`
+- `useDataGrid()` returns `{ api, formats, layouts, journal, openInspector, newRow, exportFileName }` inside `<DataGrid>`
+- `EditJournal` and its types `EditPlan`, `EditCell`, `EditSource`, `JournalEntry`
 - Grid Studio: the `StudioModule` and `ColumnInspectorProps` types and `headerTemplate`
 - Toolbar pieces: `Toolbar`, `ToolbarButton`, `ToolbarGroup`, `ToolbarSeparator`, `ToolbarSpacer`, `Icons`
 - `ToolbarSwitcher`: the pill and bubble of toolbar switches, if you want them elsewhere

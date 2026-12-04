@@ -51,6 +51,7 @@ import { CellCues } from './CellCues';
 import { EditorFooter, EditorHeader, StudioShell } from './composites/studio-shell';
 import { GroupEditor } from './GroupEditor';
 import { OptionsPanel } from './OptionsPanel';
+import { TemplatesSection } from './Templates';
 import { columnChanges, type ColumnChange } from './lib/changes';
 import { RuleEditor, RuleList } from './RulesPanel';
 import type { ColumnStatePatch, InspectorColumn, StudioAlerts, StudioExpressions, StudioGridOptions, StudioRequest } from './types';
@@ -392,7 +393,8 @@ function ColumnEditor({
             </div>
 
             <TabsContent value="cells">
-              {numeric && <NumberSection format={format} onPatch={cells} />}
+              <TemplatesSection controller={controller} ids={ids} colId={column.id} />
+              <NumberSection format={format} onPatch={cells} numeric={numeric} title={numeric ? 'Numbers' : 'Value format'} />
               <TextSections value={format} onPatch={cells} what="cell" />
               <Section
                 title="Parts"

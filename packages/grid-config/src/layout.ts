@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { parse } from './expr/syntax';
+import { EDIT_OPS, type EditOp } from './edits';
 import { optionIssue } from './options/check';
 import { columnFormatSchema, cssColor, textFormatSchema, valueFormatSchema, type ColumnFormat, type TextFormat, type ValueFormat } from './format';
 
@@ -103,6 +104,8 @@ export interface EditingSettings {
 
 /** Everything a layout says about one column. */
 export interface ColumnLayout {
+  /** Templates under the column's own format, in order: a later one wins where two set the same thing. */
+  templates?: string[];
   format?: ColumnFormat;
   header?: HeaderSettings;
   cells?: CellSettings;
@@ -194,6 +197,12 @@ export interface Rule {
   format?: ValueFormat;
 }
 
+/** A saved column format, applied to columns by id and stacked under their own format. */
+export interface FormatTemplateDef {
+  name: string;
+  format: ColumnFormat;
+}
+
 /** Grid colors a layout can set, each with a light and a dark value. */
 export const THEME_COLORS = ['tickUp', 'tickDown', 'flash', 'rowHover', 'selection', 'rangeFill', 'rangeBorder', 'zebra', 'pinnedRow', 'header', 'gridLines', 'columnHover'] as const;
 export type ThemeColor = (typeof THEME_COLORS)[number];
@@ -209,6 +218,32 @@ export type Density = 'compact' | 'comfortable';
 export interface ThemeSettings {
   density?: Density;
   colors?: Readonly<Partial<Record<ThemeColor, ColorPair>>>;
+}
+
+/**
+ * A key that edits the selected cells (or the focused one) while the grid has focus: + and − nudge
+ * a price or quantity, a letter applies a bound operation (H → × 100). Only on the columns listed
+ * (else every number column) and the rows `when` matches. A new layout has none, so a stray key
+ * never edits a cell.
+ */
+export interface EditKey {
+  id: string;
+  /** `+`, `-`, or a letter A–Z. */
+  key: string;
+  op: EditOp;
+  value: number;
+  columns?: string[];
+  when?: string;
+  off?: true;
+}
+
+/** Bulk edits: how many cells a change may touch before it asks, k/M/B shorthand, and keys. */
+export interface EditSettings {
+  /** Above this many cells, a change shows its preview and asks first. Default 50. */
+  confirmAbove?: number;
+  /** `false` reads 1.5k as text, not 1,500. */
+  shorthand?: false;
+  keys?: readonly EditKey[];
 }
 
 /**
@@ -231,6 +266,9 @@ export interface Layout {
   /** AG Grid options, by name, as plain JSON (an expression for expression options such as getRowHeight). */
   options?: Readonly<Record<string, OptionValue>>;
   theme?: ThemeSettings;
+  /** Saved format templates, by id. Built-in templates (`price`, `pnl`, …) need no entry. */
+  templates?: Readonly<Record<string, FormatTemplateDef>>;
+  edit?: EditSettings;
   /** Column arrangement, sort, filters and grouping, captured when the layout is saved. */
   state?: LayoutGridState;
 }
@@ -339,6 +377,26 @@ export const editCheckSchema: z.ZodType<EditCheck> = z.strictObject({
   message: z.string().trim().min(1).max(300),
 });
 
+export const editKeySchema: z.ZodType<EditKey> = z.strictObject({
+  id: z.string().regex(/^[\w-]{1,64}$/),
+  key: z.string().regex(/^[+\-A-Z]$/, 'A key is +, - or a capital letter'),
+  op: z.enum(EDIT_OPS as [EditOp, ...EditOp[]]),
+  value: z.number().finite(),
+  columns: z.array(colIdSchema).min(1).max(1000).optional(),
+  when: expressionSchema.optional(),
+  off: z.literal(true).optional(),
+});
+
+export const editSettingsSchema: z.ZodType<EditSettings> = z.strictObject({
+  confirmAbove: z.number().int().min(1).max(1_000_000).optional(),
+  shorthand: z.literal(false).optional(),
+  keys: z
+    .array(editKeySchema)
+    .max(50)
+    .refine((k) => new Set(k.map((x) => x.id)).size === k.length, 'Each key id once')
+    .optional(),
+});
+
 export const editingSettingsSchema: z.ZodType<EditingSettings> = z.strictObject({
   editable: z.union([z.boolean(), expressionSchema]).optional(),
   editor: editorSettingsSchema.optional(),
@@ -349,7 +407,17 @@ export const editingSettingsSchema: z.ZodType<EditingSettings> = z.strictObject(
     .optional(),
 });
 
+export const templateIdSchema = z.string().regex(/^[\w-]{1,64}$/);
+
+export const formatTemplateSchema: z.ZodType<FormatTemplateDef> = z.strictObject({ name: z.string().trim().min(1).max(100), format: columnFormatSchema });
+
 export const columnLayoutSchema: z.ZodType<ColumnLayout> = z.strictObject({
+  templates: z
+    .array(templateIdSchema)
+    .min(1)
+    .max(10)
+    .refine((t) => new Set(t).size === t.length, 'Each template once')
+    .optional(),
   format: columnFormatSchema.optional(),
   header: headerSettingsSchema.optional(),
   cells: cellSettingsSchema.optional(),
@@ -405,6 +473,11 @@ export const layoutSchema: z.ZodType<Layout> = z.strictObject({
     .optional(),
   options: optionsSchema.optional(),
   theme: themeSettingsSchema.optional(),
+  templates: z
+    .record(templateIdSchema, formatTemplateSchema)
+    .refine((t) => Object.keys(t).length <= 200, 'At most 200 templates')
+    .optional(),
+  edit: editSettingsSchema.optional(),
   state: z
     .strictObject(Object.fromEntries(LAYOUT_STATE_KEYS.map((k) => [k, z.json().optional()])) as Record<LayoutStateKey, z.ZodOptional<z.ZodJSONSchema>>)
     .optional(),
@@ -430,9 +503,16 @@ export function parseLayout(input: unknown): Layout {
 
 /** The ids of columns whose settings differ between two layouts, by identity. */
 export function changedColumns(prev: Layout, next: Layout): string[] {
-  if (prev.columns === next.columns) return [];
-  const ids = new Set([...Object.keys(prev.columns), ...Object.keys(next.columns)]);
-  return [...ids].filter((id) => prev.columns[id] !== next.columns[id]);
+  const out = new Set<string>();
+  if (prev.columns !== next.columns) {
+    for (const id of new Set([...Object.keys(prev.columns), ...Object.keys(next.columns)])) if (prev.columns[id] !== next.columns[id]) out.add(id);
+  }
+  // A changed template changes every column that uses it.
+  if (prev.templates !== next.templates) {
+    const changed = new Set([...Object.keys(prev.templates ?? {}), ...Object.keys(next.templates ?? {})].filter((t) => prev.templates?.[t] !== next.templates?.[t]));
+    for (const [id, c] of Object.entries(next.columns)) if (c.templates?.some((t) => changed.has(t))) out.add(id);
+  }
+  return [...out];
 }
 
 /** The layout with one column's settings replaced; the same layout when nothing changes. */

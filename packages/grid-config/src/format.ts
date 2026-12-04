@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { codeIssue } from './code';
+
 export type CellAlign = 'left' | 'center' | 'right';
 
 export type CellSide = 'top' | 'right' | 'bottom' | 'left';
@@ -11,10 +13,12 @@ export type BorderStyle = 'solid' | 'dashed' | 'dotted';
 export type TextCase = 'upper' | 'lower' | 'capitalize';
 
 /**
- * How numbers are written. `tick32` is the bond convention of whole points and 32nds
- * (99.515625 → `99-16+`); `bps` shows basis points (0.0125 → `125 bp`).
+ * How numbers are written. `tick32` is the bond convention of whole points and 32nds, to the half
+ * (99.515625 → `99-16+`); `tick128` and `tick256` add a digit for quarters and eighths of a 32nd
+ * (`99-162`). `bps` shows basis points (0.0125 → `125 bp`); `accounting` is currency with
+ * negatives in parentheses; `duration` writes seconds as hours, minutes and seconds (`1:02:03`).
  */
-export type NumberStyle = 'number' | 'currency' | 'percent' | 'bps' | 'scientific' | 'tick32';
+export type NumberStyle = 'number' | 'currency' | 'accounting' | 'percent' | 'bps' | 'scientific' | 'tick32' | 'tick128' | 'tick256' | 'duration';
 
 /** Text styling, for a column's cells or for its header. */
 export interface TextFormat {
@@ -44,6 +48,13 @@ export interface TextFormat {
 /** Formatting applied to every cell of one column. */
 export interface ColumnFormat extends TextFormat {
   numberStyle?: NumberStyle;
+  /** ISO 4217 currency for `currency` and `accounting`; default USD. */
+  currency?: string;
+  /**
+   * An Excel number format code, over everything else about how the value is written:
+   * `#,##0.00;[Red](#,##0.00)`, or a date and time such as `dd-mmm-yyyy hh:mm`.
+   */
+  code?: string;
   /** Fixed number of decimal places for numbers. */
   decimals?: number;
   /** Show thousands separators for numbers. */
@@ -62,7 +73,7 @@ export interface ColumnFormat extends TextFormat {
 }
 
 /** How a number is written, without its look: what a rule can change for the cells it matches. */
-export type ValueFormat = Pick<ColumnFormat, 'numberStyle' | 'decimals' | 'thousands' | 'scale' | 'negative' | 'prefix' | 'suffix'>;
+export type ValueFormat = Pick<ColumnFormat, 'numberStyle' | 'currency' | 'code' | 'decimals' | 'thousands' | 'scale' | 'negative' | 'prefix' | 'suffix'>;
 /** Changes to a value format: a value sets the key, `null` removes it. */
 export type ValueFormatPatch = { [K in keyof ValueFormat]?: ValueFormat[K] | null };
 
@@ -107,7 +118,25 @@ const textShape = {
 };
 
 const numberShape = {
-  numberStyle: z.enum(['number', 'currency', 'percent', 'bps', 'scientific', 'tick32']),
+  numberStyle: z.enum(['number', 'currency', 'accounting', 'percent', 'bps', 'scientific', 'tick32', 'tick128', 'tick256', 'duration']),
+  currency: z
+    .string()
+    .regex(/^[A-Z]{3}$/, 'A three-letter ISO currency code, such as EUR')
+    .refine((c) => {
+      try {
+        return !!new Intl.NumberFormat('en', { style: 'currency', currency: c });
+      } catch {
+        return false;
+      }
+    }, 'Not a currency this browser knows'),
+  code: z
+    .string()
+    .min(1)
+    .max(100)
+    .superRefine((c, ctx) => {
+      const issue = codeIssue(c);
+      if (issue) ctx.addIssue({ code: 'custom', message: issue });
+    }),
   decimals: z.number().int().min(0).max(MAX_DECIMALS),
   thousands: z.boolean(),
   signColors: z.boolean(),

@@ -23,7 +23,9 @@ A sheet over the right edge of the grid, for one column at a time; clicking a ce
 column switches it to that column. Its header picks the column, applies a preset number format,
 and holds the ⋯ menu (Edit as JSON, Reset column). Below, two tabs with the same sections:
 
-- **Cells**: number format (numeric columns), text, fill and alignment, borders, cell parts (with
+- **Cells**: templates on the column (add, take off, save its look, delete a saved one), number
+  format (numeric columns: style, currency, decimals, …) and for any column a date or time format
+  and an Excel format code, checked as you type, text, fill and alignment, borders, cell parts (with
   pill, heat map and sparkline), and **Live cues**: Flash (Off, On change, Up and down), the data
   bar's length (largest in the column, or against another column) and a color per pill value.
 - **Header**: label, tooltip and icon, text, fill and alignment, borders, header parts.

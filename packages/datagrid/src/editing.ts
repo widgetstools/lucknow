@@ -22,7 +22,7 @@ const EDITORS: Record<EditorSettings['type'], string> = {
 };
 
 /** The row as it would be with the new value, for checks that read the edited column. */
-function withValue<T>(row: T, def: ColDef, colId: string, value: unknown): T {
+export function withValue<T>(row: T, def: ColDef, colId: string, value: unknown): T {
   const path = (def.field ?? colId).split('.');
   const out: Record<string, unknown> = { ...(row as object) };
   let at = out;
@@ -43,6 +43,8 @@ export class EditingDefs<TData = any> {
   /** Per column: the settings and own values the patch was made from, so it keeps its identity. */
   private made = new Map<string, { editing: EditingSettings; own: EditingPatch; def: ColDef; patch: EditingPatch }>();
   private warned: EditWarning | null = null;
+  /** Per column: what a new value must pass, for edits that skip the editor (bulk edits, keys). */
+  private rules = new Map<string, { checks: { action: string; message: string; expr: () => CompiledExpr | null }[]; min?: number; max?: number }>();
 
   constructor(
     private readonly runtime: ExpressionRuntime<TData>,
@@ -64,7 +66,10 @@ export class EditingDefs<TData = any> {
   }
 
   patch(colId: string, editing: EditingSettings | undefined, own: EditingPatch, def: ColDef): EditingPatch {
-    if (!editing) return {};
+    if (!editing) {
+      this.rules.delete(colId);
+      return {};
+    }
     const hit = this.made.get(colId);
     if (
       hit &&
@@ -89,6 +94,7 @@ export class EditingDefs<TData = any> {
 
     const editor = editing.editor;
     const checks = (editing.checks ?? []).map((c) => ({ ...c, expr: this.compiled(c.when) }));
+    this.rules.set(colId, { checks, ...(editor?.type === 'number' && { min: editor.min, max: editor.max }) });
     if (editor) patch.cellEditor = editor.type === 'date' && def.cellDataType === 'date' ? 'agDateCellEditor' : EDITORS[editor.type];
     if (editor || checks.length) {
       const params: Record<string, unknown> = { ...(typeof own.cellEditorParams === 'object' ? own.cellEditorParams : {}) };
@@ -114,6 +120,16 @@ export class EditingDefs<TData = any> {
     }
     this.made.set(colId, { editing, own: { ...own }, def, patch });
     return patch;
+  }
+
+  /** Why a value can't go in without the editor: the editor's limits and the column's blocking checks. */
+  refusal(colId: string, def: ColDef, row: TData, value: unknown): string | undefined {
+    const r = this.rules.get(colId);
+    if (!r) return undefined;
+    if (typeof value === 'number' && r.min !== undefined && value < r.min) return `below ${r.min}`;
+    if (typeof value === 'number' && r.max !== undefined && value > r.max) return `above ${r.max}`;
+    const next = withValue(row, def, colId, value);
+    return r.checks.find((c) => c.action === 'block' && c.expr()?.run(next) === true)?.message;
   }
 
   /** After a value is in: shows the warnings its checks raised. */

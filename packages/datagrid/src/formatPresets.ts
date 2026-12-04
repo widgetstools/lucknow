@@ -1,7 +1,7 @@
 import type { Column, GridApi } from 'ag-grid-community';
 import type { ColumnFormat } from '@widgetstools/grid-config';
 
-export { BORDERS, FILL_COLORS, FONT_SIZES, NUMBER_STYLES, TEMPLATES, TEXT_COLORS } from '@widgetstools/grid-config';
+export { BORDERS, DATE_FORMATS, FILL_COLORS, FONT_SIZES, NUMBER_STYLES, TEMPLATES, TEXT_COLORS } from '@widgetstools/grid-config';
 export type { FormatTemplate, Swatch } from '@widgetstools/grid-config';
 
 const SAMPLE_ROWS = 200;

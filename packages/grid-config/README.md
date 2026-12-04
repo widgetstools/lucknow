@@ -8,7 +8,14 @@ Grid Studio's layout model, with no React and no DOM:
 - **Operations**: typed changes to a layout, each with a zod schema (checks input from files, MCP or
   the assistant, and exports JSON Schema), a pure `apply`, and `explain` in plain words.
   Format operations: `format.update`, `format.updateHeader`, `format.clearHeader`, `format.set`,
-  `format.clearAll`. Column operations: `header.update` (label, tooltip, icon, header parts),
+  `format.clearAll`. A format writes numbers by style (number, currency in any ISO code, accounting,
+  percent, basis points, scientific, bond 32nds to the half, quarter or eighth, duration in seconds)
+  or by an Excel format code (`code`: numbers in sections with color tags, or dates and times such
+  as `dd-mmm-yyyy hh:mm`); `formatValue`, `formatCode` and `excelFormat` (the code for an Excel file)
+  do the writing. Templates (`templates` in a layout; the nine built-in ones need no entry):
+  `template.save` (adds or updates), `template.remove` (takes it off every column),
+  `format.addTemplate`, `format.removeTemplate`. A column stacks templates under its own format;
+  `resolveFormat` merges them in order, and a changed template repaints every column using it. Column operations: `header.update` (label, tooltip, icon, header parts),
   `cells.setParts` (change arrow, value, value as a pill, data bar, badge, heat map, sparkline; the
   value or a pill is always there), `cells.update` (flash on change or up/down by direction, a color
   per pill value, and the column a data bar measures against), `column.set`, `column.reset`.
@@ -16,6 +23,12 @@ Grid Studio's layout model, with no React and no DOM:
   `group.rename`, `group.style`, `group.setChildren`, `group.setShow` (a column shows always, only
   while the group is open, or only while it is closed; some column shows in each state),
   `group.setKeepTogether`, `group.remove`.
+  Bulk edits (`edit` in a layout): `edit.update` (how many cells a change may touch before it shows
+  its preview and asks, default 50; k/M/B shorthand), `edit.saveKey` (adds or replaces an edit key:
+  `+`, `-` or a letter, an operation set/add/subtract/multiply/divide, an amount, columns, a `when`
+  expression), `edit.removeKey`. `parseAmount('1.5k')` reads an amount as typed; `applyEdit(op,
+  current, value)` gives what a cell becomes without float noise (101.2 × 1.01 = 102.212), or why it
+  can't (not a number, divide by zero); `describeEdit` writes `× 1.01`.
   Calculated columns (`calculated`, by id): `calc.add` (name, expression, after a column),
   `calc.update`, `calc.remove`. Rules (`rules`, checked top to bottom): `rule.add`, `rule.update`
   (name, target cells/row/header, columns, condition, style, stop, flash when a row starts to match,

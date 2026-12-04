@@ -1,5 +1,5 @@
-import { FILL_COLORS, MAX_DECIMALS, NUMBER_STYLES, type ColumnFormat, type FormatPatch, type TextFormat, type TextPatch } from '@widgetstools/grid-config';
-import { useId } from 'react';
+import { codeIssue, CURRENCIES, DATE_FORMATS, FILL_COLORS, MAX_DECIMALS, NUMBER_STYLES, type ColumnFormat, type FormatPatch, type TextFormat, type TextPatch } from '@widgetstools/grid-config';
+import { useId, useState } from 'react';
 
 import { AlignField } from './align-field';
 import { BorderEditor } from './border-editor';
@@ -55,73 +55,147 @@ export function NumberSection({
   onPatch,
   title = 'Numbers',
   signColors = true,
+  numeric = true,
 }: {
   format: ColumnFormat | undefined;
   onPatch: (p: FormatPatch) => void;
   title?: string;
   signColors?: boolean;
+  /** Without numbers (a text or date column), only dates, times and format codes. */
+  numeric?: boolean;
 }) {
   const f = format ?? {};
   // Currency, percent and basis points always group thousands.
-  const grouped = !!f.numberStyle && f.numberStyle !== 'number' && f.numberStyle !== 'scientific' && f.numberStyle !== 'tick32';
+  const grouped = f.numberStyle === 'currency' || f.numberStyle === 'accounting' || f.numberStyle === 'percent' || f.numberStyle === 'bps';
+  const money = f.numberStyle === 'currency' || f.numberStyle === 'accounting';
   return (
     <Section title={title}>
-      <FieldRow label="Style" changed={!!f.numberStyle} onReset={() => onPatch({ numberStyle: null })}>
-        <Select
-          value={f.numberStyle ?? 'number'}
-          onValueChange={(v) =>
-            onPatch({
-              numberStyle: v === 'number' ? null : (v as ColumnFormat['numberStyle']),
-            })
-          }
-        >
-          <SelectTrigger aria-label="Number style">
+      {numeric && (
+        <>
+          <FieldRow label="Style" changed={!!f.numberStyle} onReset={() => onPatch({ numberStyle: null })}>
+            <Select
+              value={f.numberStyle ?? 'number'}
+              onValueChange={(v) =>
+                onPatch({
+                  numberStyle: v === 'number' ? null : (v as ColumnFormat['numberStyle']),
+                })
+              }
+            >
+              <SelectTrigger aria-label="Number style">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {NUMBER_STYLES.map((s) => (
+                  <SelectItem key={s.label} value={s.value ?? 'number'}>
+                    {s.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </FieldRow>
+          {money && (
+            <FieldRow label="Currency" changed={!!f.currency} onReset={() => onPatch({ currency: null })}>
+              <Select value={f.currency ?? 'USD'} onValueChange={(v) => onPatch({ currency: v === 'USD' ? null : v })}>
+                <SelectTrigger aria-label="Currency">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {[...new Set([...CURRENCIES, f.currency ?? 'USD'])].map((c) => (
+                    <SelectItem key={c} value={c}>
+                      {c}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FieldRow>
+          )}
+          <FieldRow label="Decimals" changed={f.decimals != null} onReset={() => onPatch({ decimals: null })}>
+            <Stepper label="Decimals" value={f.decimals} placeholder="Auto" min={0} max={MAX_DECIMALS} onChange={(decimals) => onPatch({ decimals })} />
+          </FieldRow>
+          <FieldRow label="Separators" changed={!!f.thousands} onReset={() => onPatch({ thousands: null })}>
+            <Switch aria-label="Thousands separators" checked={grouped || !!f.thousands} disabled={grouped} onCheckedChange={(c) => onPatch({ thousands: c || null })} />
+            <span className="text-xs text-muted-foreground">{grouped ? 'Always, for this style' : '1,234,567'}</span>
+          </FieldRow>
+          <FieldRow label="Scale" changed={!!f.scale} onReset={() => onPatch({ scale: null })}>
+            <ToggleGroup type="single" aria-label="Scale" value={f.scale ?? NONE} onValueChange={(v) => v && onPatch({ scale: v === NONE ? null : (v as 'K' | 'M' | 'B') })}>
+              <ToggleGroupItem value={NONE}>None</ToggleGroupItem>
+              <ToggleGroupItem value="K">K</ToggleGroupItem>
+              <ToggleGroupItem value="M">M</ToggleGroupItem>
+              <ToggleGroupItem value="B">B</ToggleGroupItem>
+            </ToggleGroup>
+          </FieldRow>
+          <FieldRow label="Negatives" changed={!!f.negative} onReset={() => onPatch({ negative: null })}>
+            <ToggleGroup type="single" aria-label="Negative numbers" value={f.negative ?? 'minus'} onValueChange={(v) => v && onPatch({ negative: v === 'parens' ? 'parens' : null })}>
+              <ToggleGroupItem value="minus" className="font-mono">
+                -1.00
+              </ToggleGroupItem>
+              <ToggleGroupItem value="parens" className="font-mono">
+                (1.00)
+              </ToggleGroupItem>
+            </ToggleGroup>
+          </FieldRow>
+          {signColors && (
+            <FieldRow label="Sign colors" changed={!!f.signColors} onReset={() => onPatch({ signColors: null })}>
+              <Switch aria-label="Color by sign" checked={!!f.signColors} onCheckedChange={(c) => onPatch({ signColors: c || null })} />
+              <span className="font-mono text-xs">
+                <span className="text-positive">+12</span> <span className="text-negative">−12</span>
+              </span>
+            </FieldRow>
+          )}
+          <TextRow label="Prefix" value={f.prefix} placeholder="None" onCommit={(v) => onPatch({ prefix: v.slice(0, 12) || null })} />
+          <TextRow label="Suffix" value={f.suffix} placeholder="None" onCommit={(v) => onPatch({ suffix: v.slice(0, 12) || null })} />
+        </>
+      )}
+      <FieldRow label="Date or time" changed={!!f.code && DATE_FORMATS.some((d) => d.code === f.code)} onReset={() => onPatch({ code: null })}>
+        <Select value={DATE_FORMATS.find((d) => d.code === f.code)?.code ?? NONE} onValueChange={(v) => onPatch({ code: v === NONE ? null : v })}>
+          <SelectTrigger aria-label="Date or time format">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {NUMBER_STYLES.map((s) => (
-              <SelectItem key={s.label} value={s.value ?? 'number'}>
-                {s.label}
+            <SelectItem value={NONE}>None</SelectItem>
+            {DATE_FORMATS.map((d) => (
+              <SelectItem key={d.code} value={d.code}>
+                {d.group}: {d.label} <span className="ml-auto pl-3 font-mono text-muted-foreground">{d.code}</span>
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
       </FieldRow>
-      <FieldRow label="Decimals" changed={f.decimals != null} onReset={() => onPatch({ decimals: null })}>
-        <Stepper label="Decimals" value={f.decimals} placeholder="Auto" min={0} max={MAX_DECIMALS} onChange={(decimals) => onPatch({ decimals })} />
-      </FieldRow>
-      <FieldRow label="Separators" changed={!!f.thousands} onReset={() => onPatch({ thousands: null })}>
-        <Switch aria-label="Thousands separators" checked={grouped || !!f.thousands} disabled={grouped} onCheckedChange={(c) => onPatch({ thousands: c || null })} />
-        <span className="text-xs text-muted-foreground">{grouped ? 'Always, for this style' : '1,234,567'}</span>
-      </FieldRow>
-      <FieldRow label="Scale" changed={!!f.scale} onReset={() => onPatch({ scale: null })}>
-        <ToggleGroup type="single" aria-label="Scale" value={f.scale ?? NONE} onValueChange={(v) => v && onPatch({ scale: v === NONE ? null : (v as 'K' | 'M' | 'B') })}>
-          <ToggleGroupItem value={NONE}>None</ToggleGroupItem>
-          <ToggleGroupItem value="K">K</ToggleGroupItem>
-          <ToggleGroupItem value="M">M</ToggleGroupItem>
-          <ToggleGroupItem value="B">B</ToggleGroupItem>
-        </ToggleGroup>
-      </FieldRow>
-      <FieldRow label="Negatives" changed={!!f.negative} onReset={() => onPatch({ negative: null })}>
-        <ToggleGroup type="single" aria-label="Negative numbers" value={f.negative ?? 'minus'} onValueChange={(v) => v && onPatch({ negative: v === 'parens' ? 'parens' : null })}>
-          <ToggleGroupItem value="minus" className="font-mono">
-            -1.00
-          </ToggleGroupItem>
-          <ToggleGroupItem value="parens" className="font-mono">
-            (1.00)
-          </ToggleGroupItem>
-        </ToggleGroup>
-      </FieldRow>
-      {signColors && (
-        <FieldRow label="Sign colors" changed={!!f.signColors} onReset={() => onPatch({ signColors: null })}>
-          <Switch aria-label="Color by sign" checked={!!f.signColors} onCheckedChange={(c) => onPatch({ signColors: c || null })} />
-          <span className="font-mono text-xs">
-            <span className="text-positive">+12</span> <span className="text-negative">−12</span>
-          </span>
-        </FieldRow>
-      )}
-      <TextRow label="Prefix" value={f.prefix} placeholder="None" onCommit={(v) => onPatch({ prefix: v.slice(0, 12) || null })} />
-      <TextRow label="Suffix" value={f.suffix} placeholder="None" onCommit={(v) => onPatch({ suffix: v.slice(0, 12) || null })} />
+      <CodeRow value={f.code} onCommit={(code) => onPatch({ code })} />
     </Section>
+  );
+}
+
+/** An Excel format code, checked as you type it: it is used over the other number settings. */
+function CodeRow({ value, onCommit }: { value: string | undefined; onCommit: (code: string | null) => void }) {
+  const id = useId();
+  const [issue, setIssue] = useState<string | undefined>();
+  return (
+    <>
+      <FieldRow label="Format code" htmlFor={id} changed={!!value} onReset={() => (setIssue(undefined), onCommit(null))}>
+        <CommitInput
+          id={id}
+          value={value ?? ''}
+          placeholder="#,##0.00;[Red](#,##0.00)"
+          maxLength={100}
+          className="font-mono"
+          aria-invalid={!!issue}
+          aria-describedby={issue ? `${id}-issue` : undefined}
+          onCommit={(v) => {
+            const code = v.trim();
+            const problem = code ? codeIssue(code) : undefined;
+            setIssue(problem);
+            if (!problem) onCommit(code || null);
+          }}
+        />
+      </FieldRow>
+      {issue ? (
+        <p id={`${id}-issue`} role="alert" className="m-0 pb-1 text-xs text-destructive">
+          {issue}
+        </p>
+      ) : (
+        value && <p className="m-0 pb-1 text-xs text-muted-foreground">The code decides how values are written, over the settings above.</p>
+      )}
+    </>
   );
 }

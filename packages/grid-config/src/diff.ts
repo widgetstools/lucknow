@@ -1,6 +1,7 @@
 import { sameJson, type ColumnFormat, type TextFormat } from './format';
 import { LAYOUT_STATE_KEYS, type Layout, type LayoutStateKey } from './layout';
 import { describe, describeKey, type ExplainContext } from './ops';
+import { TEMPLATES } from './presets';
 
 /** One line of a change list, as history and import show it. */
 export interface LayoutDifference {
@@ -74,6 +75,9 @@ export function diffLayouts(a: Layout, b: Layout, ctx: ExplainContext = {}): Lay
     if (header.length) out.push({ kind: 'changed', subject: `${name(id)} header`, detail: header.join(', ') });
     const cb = before?.cells;
     const ca = after?.cells;
+    const tb = a.columns[id]?.templates;
+    const ta = b.columns[id]?.templates;
+    if (!sameJson(tb, ta)) out.push({ kind: !tb ? 'added' : !ta ? 'removed' : 'changed', subject: `${name(id)} templates`, detail: (ta ?? []).map((t) => b.templates?.[t]?.name ?? TEMPLATES.find((x) => x.id === t)?.label ?? t).join(', ') });
     if (!sameJson(cb?.parts, ca?.parts)) out.push({ kind: 'changed', subject: `${name(id)} cell parts`, detail: (ca?.parts ?? ['value']).join(', ') });
     if (!sameJson({ ...cb, parts: 0 }, { ...ca, parts: 0 })) {
       const detail = [
@@ -186,6 +190,20 @@ export function diffLayouts(a: Layout, b: Layout, ctx: ExplainContext = {}): Lay
       !sameJson(a.theme?.colors, b.theme?.colors) && `${Object.keys(b.theme?.colors ?? {}).length} colors set`,
     ].filter(Boolean);
     out.push({ kind: !a.theme ? 'added' : !b.theme ? 'removed' : 'changed', subject: 'Grid theme', detail: detail.join(', ') });
+  }
+
+  if (!sameJson(a.edit, b.edit)) {
+    const keys = b.edit?.keys?.length ?? 0;
+    const detail = [b.edit?.confirmAbove && `asks above ${b.edit.confirmAbove} cells`, b.edit?.shorthand === false && 'no shorthand', keys && `${keys} key${keys > 1 ? 's' : ''}`].filter(Boolean);
+    out.push({ kind: !a.edit ? 'added' : !b.edit ? 'removed' : 'changed', subject: 'Bulk edits', detail: detail.join(', ') });
+  }
+
+  for (const id of new Set([...Object.keys(a.templates ?? {}), ...Object.keys(b.templates ?? {})])) {
+    const before = a.templates?.[id];
+    const after = b.templates?.[id];
+    if (sameJson(before, after)) continue;
+    const kind = !before ? 'added' : !after ? 'removed' : 'changed';
+    out.push({ kind, subject: `Template “${(after ?? before)!.name}”`, detail: after ? describe(after.format) : '' });
   }
 
   for (const key of LAYOUT_STATE_KEYS) {

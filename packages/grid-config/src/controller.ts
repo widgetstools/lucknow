@@ -101,6 +101,7 @@ export class LayoutController {
       ruleName: (id) => d.rules?.find((r) => r.id === id)?.name,
       calcName: (id) => d.calculated?.[id]?.name,
       alertName: (id) => d.alerts?.find((a) => a.id === id)?.name,
+      templateName: (id) => d.templates?.[id]?.name,
     });
   }
 

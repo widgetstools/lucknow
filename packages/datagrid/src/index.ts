@@ -34,4 +34,5 @@ export type { AlertNotice, ColorScheme, ColumnDefs, ColumnInspectorProps, Comman
 export { ColumnSync, MAX_COLUMN_UPDATES_PER_SECOND, bindColumns, headerTemplate } from './columns';
 export { AlertCenter, AlertWatcher, ALERT_BUDGET_MS, formatValue, splitMessage } from './alerts';
 export { EditingDefs } from './editing';
+export { EditJournal, type EditCell, type EditPlan, type EditSource, type JournalEntry } from './edits';
 export { ExpressionRuntime } from './expressions';

@@ -5,6 +5,9 @@ import {
   LayoutController,
   MAX_DECIMALS,
   formatNumber,
+  formatCode,
+  formatValue,
+  resolveFormat,
   formatTick32,
   type CellAlign,
   type CellBorder,
@@ -45,13 +48,15 @@ export class FormatStore {
     this.layout = layout;
   }
 
+  /** A column's format as it shows: its templates, then its own format. */
   get(colId: string | null | undefined): ColumnFormat | undefined {
-    return colId ? this.layout.layout.columns[colId]?.format : undefined;
+    return colId ? resolveFormat(this.layout.layout, colId) : undefined;
   }
 
   *entries(): IterableIterator<[string, ColumnFormat]> {
-    for (const [id, column] of Object.entries(this.layout.layout.columns)) {
-      if (column.format) yield [id, column.format];
+    for (const id of Object.keys(this.layout.layout.columns)) {
+      const format = this.get(id);
+      if (format) yield [id, format];
     }
   }
 
@@ -98,7 +103,7 @@ export class FormatStore {
 /** True when the format changes how a column's numbers are written. */
 export const writesNumbers = (f: ColumnFormat | undefined) =>
   !!f &&
-  (f.numberStyle != null || f.decimals != null || !!f.thousands || !!f.scale || !!f.negative || !!f.prefix || !!f.suffix);
+  (f.numberStyle != null || !!f.code || f.decimals != null || !!f.thousands || !!f.scale || !!f.negative || !!f.prefix || !!f.suffix);
 
 /** True when the format changes how a column's numbers are written or colored. */
 export const hasNumberFormat = (f: ColumnFormat | undefined) => writesNumbers(f) || !!f?.signColors;
@@ -166,6 +171,9 @@ export function cellStyleOf(f: ColumnFormat | undefined, value: unknown): Inline
   if (f?.signColors && typeof value === 'number' && value !== 0) {
     s.color = value > 0 ? 'var(--positive, #16a34a)' : 'var(--negative, #dc2626)';
   }
+  // A format code's section may color the value: [Red] for negatives, say.
+  const coded = f?.code ? formatCode(value, f.code).color : undefined;
+  if (coded) s.color = coded;
   return s;
 }
 
@@ -211,9 +219,8 @@ export function numberFormatter<TData>(
     // A matching rule's format goes over the column's own, key by key.
     const rule = id && params.data ? ruleFormat?.(id, params.data) : undefined;
     const f = rule ? { ...base, ...rule } : base;
-    if (writesNumbers(f) && typeof params.value === 'number') {
-      return formatNumber(params.value, f!);
-    }
+    const text = writesNumbers(f) ? formatValue(params.value, f!) : undefined;
+    if (text !== undefined) return text;
     if (typeof original === 'function') {
       return original(params);
     }

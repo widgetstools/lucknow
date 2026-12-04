@@ -6,13 +6,13 @@ import { ColumnInspector } from '../src';
 
 afterEach(cleanup);
 
-function setup() {
+function setup(type: 'number' | 'text' = 'number') {
   const controller = new LayoutController();
   const onClose = vi.fn();
   render(
     <ColumnInspector
       controller={controller}
-      columns={[{ id: 'price', name: 'Price', type: 'number' }]}
+      columns={[{ id: 'price', name: 'Price', type }]}
       colId="price"
       onColumnChange={() => {}}
       onClose={onClose}
@@ -117,6 +117,51 @@ describe('ColumnInspector', () => {
     fireEvent.click(screen.getByRole('button', { name: /unsaved changes$/ }));
     const list = screen.getAllByRole('dialog').at(-1)!;
     expect(list.textContent).toMatch(/Numbers.*Cells/);
+  });
+
+  it('stacks templates, takes one off, saves the column’s look and deletes a saved one', () => {
+    const { controller, column } = setup();
+    act(() => void controller.apply({ op: 'format.addTemplate', columns: ['price'], template: 'price' }));
+    act(() => void controller.apply({ op: 'format.update', columns: ['price'], patch: { bold: true } }));
+    const list = screen.getByRole('list', { name: 'Templates on this column' });
+    expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Price']);
+
+    // Saved from what the column shows: the template and its own bold together.
+    const save = screen.getByRole('textbox', { name: 'Save as template' });
+    fireEvent.change(save, { target: { value: 'House' } });
+    fireEvent.keyDown(save, { key: 'Enter' });
+    expect(controller.layout.templates).toEqual({ 't-house': { name: 'House', format: { align: 'right', numberStyle: 'number', decimals: 2, thousands: true, bold: true } } });
+    expect(screen.getByRole('textbox', { name: 'Save as template' })).toHaveProperty('value', '');
+
+    act(() => void controller.apply({ op: 'format.addTemplate', columns: ['price'], template: 't-house' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Price' }));
+    expect(column()?.templates).toEqual(['t-house']);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete template House' }));
+    expect(controller.layout.templates).toBeUndefined();
+    expect(column()?.templates).toBeUndefined();
+  });
+
+  it('picks a currency, checks a format code, and offers dates for a text column', () => {
+    const { controller, column } = setup();
+    expect(screen.queryByRole('combobox', { name: 'Currency' })).toBeNull();
+    act(() => void controller.apply({ op: 'format.update', columns: ['price'], patch: { numberStyle: 'accounting' } }));
+    expect(screen.getByRole('combobox', { name: 'Currency' }).textContent).toBe('USD');
+
+    const code = screen.getByRole('textbox', { name: 'Format code' });
+    fireEvent.change(code, { target: { value: '[Glow]0' } });
+    fireEvent.keyDown(code, { key: 'Enter' });
+    expect(screen.getByRole('alert').textContent).toBe('Unknown [Glow]');
+    expect(column()?.format?.code).toBeUndefined();
+    fireEvent.change(code, { target: { value: '0.0;[Red]-0.0' } });
+    fireEvent.keyDown(code, { key: 'Enter' });
+    expect(column()?.format?.code).toBe('0.0;[Red]-0.0');
+    expect(screen.queryByRole('alert')).toBeNull();
+    cleanup();
+
+    setup('text');
+    expect(screen.queryByRole('combobox', { name: 'Number style' })).toBeNull();
+    expect(screen.getByText('Value format')).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'Date or time format' })).toBeTruthy();
   });
 
   it('applies valid JSON, explains invalid JSON, and resets the column from the menu', () => {

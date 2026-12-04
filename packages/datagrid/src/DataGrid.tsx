@@ -10,10 +10,12 @@ import { groupOf, parseSeed, type LayoutController, type Seed } from '@widgetsto
 import { AlertCenter, AlertWatcher } from './alerts';
 import { bindColumns, ColumnSync, ownColumnName } from './columns';
 import { EditingDefs } from './editing';
+import { EditJournal } from './edits';
 import { ExpressionRuntime } from './expressions';
 import { FormatStore } from './format';
 import { OptionSync } from './options';
 import { DENSITY_HEIGHTS, ThemeSheet } from './theme';
+import { ExcelFormats } from './excel';
 import { gridActions } from './palette';
 import { canGroup, GROUP_ID_PREFIX, groupColumns, selectedColumns } from './groups';
 import { withSeed } from './layouts/seedGrid';
@@ -37,7 +39,8 @@ function withDefaults<TData>(options: GridOptions<TData>): GridOptions<TData> {
     rowSelection: { mode: 'multiRow', checkboxes: false, headerCheckbox: false, enableClickSelection: true },
     // Cell ranges choose the columns the format toolbar formats.
     cellSelection: true,
-    undoRedoCellEditing: true,
+    // The edit journal undoes cell edits, bulk edits and keys as one history.
+    undoRedoCellEditing: false,
     // A value a check refuses keeps its editor open, with the message.
     invalidEditValueMode: 'block',
     sideBar: { toolPanels: ['columns', 'filters'], hiddenByDefault: true },
@@ -97,6 +100,8 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
         alerts.emit({ alertId: null, name: `${formats.layout.columnName?.(w.colId) ?? w.colId} check`, severity: 'warning', message: w.messages.join(' '), rowId: expressions.rowId(w.row as never) }),
       ),
   );
+  // Every cell edit, bulk edit and key, with undo.
+  const [journal] = useState(() => new EditJournal<TData>(expressions, editing, () => formats.layout.layout, (id) => formats.layout.columnName?.(id) ?? id));
   const [sync] = useState(() => new ColumnSync((id) => formats.layout.layout.columns[id], formats, () => formats.layout.layout.groups, expressions, editing));
   const [watcher, setWatcher] = useState<AlertWatcher<TData> | null>(null);
   // The layout's grid options. One the grid only reads at creation makes it again (a new
@@ -104,6 +109,8 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
   const [optionSync] = useState(() => new OptionSync<TData>(() => formats.layout.layout, expressions));
   // The layout's density and colors, as a stylesheet scoped to this grid.
   const [theme] = useState(() => new ThemeSheet());
+  // Excel export with the layout's formats and rule colors.
+  const [excel] = useState(() => new ExcelFormats<TData>(props.gridOptions?.excelStyles, formats, expressions));
   const [generation, setGeneration] = useState(0);
   const carry = useRef<{ state: GridState; rows?: TData[] } | null>(null);
   const [Inspector] = useState(() => {
@@ -144,7 +151,7 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
     if (p.licenseKey) LicenseManager.setLicenseKey(p.licenseKey);
 
     const own = withDefaults<TData>(withSeed(p.gridOptions ?? {}, seed, p.gridId));
-    const options: GridOptions<TData> = { ...own, ...optionSync.creationOptions(own) };
+    const options: GridOptions<TData> = { ...own, ...optionSync.creationOptions(own), excelStyles: excel.styles };
     if (carry.current) {
       options.initialState = carry.current.state;
       if (carry.current.rows) options.rowData = carry.current.rows;
@@ -178,6 +185,8 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
     paintTheme();
     const unhearTheme = formats.subscribe(paintTheme);
     const detachExpressions = expressions.attach(created, el, formats.subscribe);
+    const detachExcel = excel.attach(created, el);
+    const detachJournal = journal.attach(created, el);
     const alertWatcher = new AlertWatcher<TData>(expressions, created, alerts);
     const unhearAlerts = alerts.subscribe((n) => n && propsRef.current.onAlert?.(n));
     const onCommitted = (e: { colDef: { colId?: string; field?: string }; column: { getColId(): string }; data: unknown; source?: string }) =>
@@ -202,13 +211,15 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
       setWatcher(null);
       if (!created.isDestroyed()) created.removeEventListener('cellValueChanged', onCommitted as never);
       detachExpressions();
+      detachExcel();
+      detachJournal();
       unhearTheme();
       detachTheme();
       unbindColumns();
       setApi(null);
       created.destroy();
     };
-  }, [formats, layouts, seed, sync, expressions, alerts, editing, optionSync, theme, generation]);
+  }, [formats, layouts, seed, sync, expressions, alerts, editing, journal, optionSync, theme, generation]);
 
   // Opens the inspector on a column: the one asked for, else the focused cell's, else the first.
   // The request opens a group or the column list; without one it shows the column.
@@ -277,13 +288,14 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
       api,
       formats,
       layouts,
+      journal,
       openInspector: Inspector ? openInspector : null,
       newRow: () => propsRef.current.newRow?.() ?? {},
       get exportFileName() {
         return propsRef.current.exportFileName ?? 'export';
       },
     }),
-    [api, formats, layouts, Inspector, openInspector],
+    [api, formats, layouts, journal, Inspector, openInspector],
   );
 
   // Read when the palette opens: which exports there are, whether editing is on, unsaved changes.

@@ -107,7 +107,7 @@ describe('column definitions from the layout', () => {
     await tick();
     const style = g.def('pnl').cellStyle as Record<string, string>;
     expect(style).toMatchObject({ padding: '1px', fontWeight: '700' });
-    expect(Object.keys(g.def('pnl').cellClassRules!)).toEqual(['app-big', 'wt-dg-bordered']);
+    expect(Object.keys(g.def('pnl').cellClassRules!)).toEqual(['app-big', 'wt-dg-bordered', 'wt-xf-pnl']);
 
     g.store.layout.undo();
     await tick();

@@ -1,6 +1,6 @@
 import type { Column, GridApi } from 'ag-grid-community';
-import { columnList } from '@widgetstools/grid-config';
-import { memo, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { columnList, templateIdFor } from '@widgetstools/grid-config';
+import { Fragment, memo, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 
 import { useDataGrid } from '../context';
 import {
@@ -11,7 +11,7 @@ import {
   type NumberStyle,
   type TextFormat,
 } from '../format';
-import { autoFormat, BORDERS, FILL_COLORS, FONT_SIZES, NUMBER_STYLES, TEMPLATES, TEXT_COLORS, type Swatch } from '../formatPresets';
+import { autoFormat, BORDERS, DATE_FORMATS, FILL_COLORS, FONT_SIZES, NUMBER_STYLES, TEMPLATES, TEXT_COLORS, type Swatch } from '../formatPresets';
 import { canGroup, groupColumns, selectedColumns } from '../groups';
 import { Icons } from '../icons';
 import { useGridState } from '../useGridState';
@@ -172,6 +172,18 @@ export const FormatToolbar = memo(function FormatToolbar() {
   const style = (s: NumberStyle) => setNumber({ numberStyle: format.numberStyle === s ? undefined : s });
   const decimals = format.decimals ?? DEFAULT_DECIMALS;
   const numberStyle = NUMBER_STYLES.find((s) => s.value === format.numberStyle) ?? NUMBER_STYLES[0];
+  const dateFormat = format.code ? DATE_FORMATS.find((d) => d.code === format.code) : undefined;
+  // Templates stacked on the first column, and the ones the layout saved.
+  const layout = history.layout;
+  const stacked = (first && layout.columns[first]?.templates) || [];
+  const saved = Object.entries(layout.templates ?? {});
+  const onAll = (id: string) => ids.every((c) => layout.columns[c]?.templates?.includes(id));
+  const stack = (id: string, name: string) =>
+    bulk(() =>
+      onAll(id)
+        ? formats.apply({ op: 'format.removeTemplate', columns: ids, template: id }, `${name} template off ${listOf(ids)}`)
+        : formats.apply({ op: 'format.addTemplate', columns: ids, template: id }, `${name} template on ${listOf(ids)}`),
+    );
 
   const name = api && columns[0] ? api.getDisplayNameForColumn(columns[0], 'header') : null;
   const scroll = (dir: number) => {
@@ -299,24 +311,43 @@ export const FormatToolbar = memo(function FormatToolbar() {
             />
             <ToolbarMenu
               label="Number format"
-              title={`Number format: ${numberStyle.label}`}
+              title={`Number format: ${format.code ? (dateFormat ? `${dateFormat.group} ${dateFormat.label}` : format.code) : numberStyle.label}`}
               className="wt-dg-numfmt"
               trigger={
                 <>
                   <span className="wt-dg-muted">#</span>
-                  <span className="wt-dg-mono">{numberStyle.short}</span>
+                  <span className="wt-dg-mono">{format.code ? (dateFormat ? 'DATE' : 'CODE') : numberStyle.short}</span>
                 </>
               }
-              active={format.numberStyle != null}
-              disabled={numbersOff}
+              active={format.numberStyle != null || !!format.code}
+              disabled={none || target !== 'cells'}
             >
               {(close) => (
                 <>
-                  {NUMBER_STYLES.map((s) => (
-                    <MenuItem key={s.label} checked={format.numberStyle === s.value} hint={s.example} onSelect={() => (setNumber({ numberStyle: s.value }), close())}>
-                      {s.label}
-                    </MenuItem>
+                  {numeric && <MenuLabel>Numbers</MenuLabel>}
+                  {numeric &&
+                    NUMBER_STYLES.map((s) => (
+                      <MenuItem key={s.label} checked={!format.code && format.numberStyle === s.value} hint={s.example} onSelect={() => (setNumber({ numberStyle: s.value, code: undefined }), close())}>
+                        {s.label}
+                      </MenuItem>
+                    ))}
+                  {(['Date', 'Date and time', 'Time'] as const).map((group) => (
+                    <Fragment key={group}>
+                      <MenuSeparator />
+                      <MenuLabel>{group}</MenuLabel>
+                      {DATE_FORMATS.filter((d) => d.group === group).map((d) => (
+                        <MenuItem key={d.code} checked={format.code === d.code} hint={<span className="wt-dg-mono">{d.code}</span>} onSelect={() => (setNumber({ code: d.code }), close())}>
+                          {d.label}
+                        </MenuItem>
+                      ))}
+                    </Fragment>
                   ))}
+                  {format.code && (
+                    <>
+                      <MenuSeparator />
+                      <MenuItem onSelect={() => (setNumber({ code: undefined }), close())}>Clear {dateFormat ? 'date' : 'code'} format</MenuItem>
+                    </>
+                  )}
                 </>
               )}
             </ToolbarMenu>
@@ -341,12 +372,27 @@ export const FormatToolbar = memo(function FormatToolbar() {
             <ToolbarMenu label="Templates" trigger={<><Icons.layers /><span>Templates</span></>} disabled={none}>
               {(close) => (
                 <>
-                  <MenuLabel>Apply to {ids.length > 1 ? `${ids.length} columns` : (name ?? 'column')}</MenuLabel>
+                  <MenuLabel>Stack on {ids.length > 1 ? `${ids.length} columns` : (name ?? 'column')}</MenuLabel>
                   {TEMPLATES.map((t) => (
-                    <MenuItem key={t.id} hint={t.description} onSelect={() => (bulk(() => formats.apply({ op: 'format.set', columns: ids, format: t.format }, `${t.label} template on ${listOf(ids)}`)), close())}>
+                    <MenuItem key={t.id} checked={stacked.includes(t.id)} hint={t.description} onSelect={() => (stack(t.id, t.label), close())}>
                       {t.label}
                     </MenuItem>
                   ))}
+                  {saved.length > 0 && <MenuSeparator />}
+                  {saved.length > 0 && <MenuLabel>Saved</MenuLabel>}
+                  {saved.map(([id, t]) => (
+                    <MenuItem key={id} checked={stacked.includes(id)} onSelect={() => (stack(id, t.name), close())}>
+                      {t.name}
+                    </MenuItem>
+                  ))}
+                  <MenuSeparator />
+                  <SaveTemplate
+                    onSave={(label) => {
+                      const id = templateIdFor(layout, label);
+                      formats.apply({ op: 'template.save', id, name: label, format: format }, `Save template “${label}”`);
+                      close();
+                    }}
+                  />
                 </>
               )}
             </ToolbarMenu>
@@ -474,3 +520,24 @@ export const FormatToolbar = memo(function FormatToolbar() {
     </div>
   );
 });
+
+/** A name field that saves the column's look as a template. */
+function SaveTemplate({ onSave }: { onSave: (name: string) => void }) {
+  const [name, setName] = useState('');
+  const save = () => name.trim() && onSave(name.trim().slice(0, 100));
+  return (
+    <div className="wt-dg-menu-form">
+      <input
+        aria-label="New template name"
+        placeholder="Save this look as…"
+        value={name}
+        maxLength={100}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), save())}
+      />
+      <button type="button" disabled={!name.trim()} onClick={save}>
+        Save
+      </button>
+    </div>
+  );
+}
