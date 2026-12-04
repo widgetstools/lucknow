@@ -7,12 +7,12 @@
  */
 .wt-datagrid {
   --wt-dg-bg: var(--grid, var(--card, #fff));
-  --wt-dg-head-bg: var(--grid-chrome, var(--chrome, #f7f8fa));
+  --wt-dg-head-bg: var(--grid-toolbar, var(--grid-chrome, var(--chrome, #f7f8fa)));
   --wt-dg-fg: var(--card-foreground, #181d1f);
   --wt-dg-muted: var(--muted-foreground, #68707a);
   --wt-dg-border: var(--border, #dde2eb);
-  --wt-dg-hover: var(--accent, #eceff4);
-  --wt-dg-pressed: color-mix(in oklab, var(--primary, #f3b88f) 14%, transparent);
+  --wt-dg-hover: color-mix(in oklab, var(--wt-dg-fg) 10%, transparent);
+  --wt-dg-pressed: color-mix(in oklab, var(--primary, #f3b88f) 22%, transparent);
   /* Mixed toward the text color so it stays readable on white as well as on charcoal. */
   --wt-dg-pressed-fg: var(--primary-text, #8a4f2a);
   --wt-dg-accent: var(--ring, #f3b88f);
@@ -113,9 +113,9 @@
 
 .wt-dg-separator {
   width: 1px;
-  height: 14px;
+  height: 16px;
   margin: 0 6px;
-  background: var(--wt-dg-border);
+  background: color-mix(in oklab, var(--wt-dg-fg) 20%, transparent);
 }
 
 .wt-dg-spacer {
@@ -163,7 +163,7 @@
   white-space: nowrap;
 }
 
-/* Quiet by default: muted text that brightens on hover, accent when pressed. */
+/* Text in the full foreground color, icons slightly softer; a tint on hover, accent when pressed. */
 .wt-dg-button {
   display: inline-flex;
   align-items: center;
@@ -173,11 +173,21 @@
   border: 1px solid transparent;
   border-radius: var(--wt-dg-radius);
   background: transparent;
-  color: var(--wt-dg-muted);
+  color: var(--wt-dg-fg);
   font: inherit;
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
+}
+
+.wt-dg-button svg {
+  flex: none;
+  color: color-mix(in oklab, var(--wt-dg-fg) 82%, transparent);
+}
+
+.wt-dg-button:hover:not(:disabled) svg,
+.wt-dg-button.is-pressed svg {
+  color: inherit;
 }
 
 .wt-dg-button.is-icon {
@@ -198,7 +208,7 @@
 }
 
 .wt-dg-button:disabled {
-  opacity: 0.35;
+  opacity: 0.4;
   cursor: default;
 }
 
@@ -223,14 +233,14 @@
   color: var(--wt-dg-muted);
 }
 
-/* A filled field: no border until focused. */
+/* An input field with its own edge, on the page background, so it stands out from the toolbar. */
 .wt-dg-search input {
   width: 100%;
   height: 26px;
   padding: 0 28px 0 30px;
-  border: 1px solid transparent;
+  border: 1px solid var(--input, var(--wt-dg-border));
   border-radius: var(--wt-dg-radius);
-  background: var(--muted, #f1f3f6);
+  background: var(--wt-dg-input-bg);
   color: inherit;
   font: inherit;
 }
@@ -240,7 +250,7 @@
 }
 
 .wt-dg-search input:hover {
-  border-color: var(--wt-dg-border);
+  border-color: color-mix(in oklab, var(--wt-dg-fg) 30%, transparent);
 }
 
 .wt-dg-search input:focus {
@@ -288,8 +298,8 @@
  * grid is narrow, with chevrons at both ends, and keeps the More menu pinned at the right.
  */
 .wt-dg-fmt {
-  --wt-dg-box-border: color-mix(in oklab, var(--wt-dg-fg) 13%, transparent);
-  --wt-dg-box-bg: color-mix(in oklab, var(--wt-dg-fg) 2.5%, transparent);
+  --wt-dg-box-border: color-mix(in oklab, var(--wt-dg-fg) 22%, transparent);
+  --wt-dg-box-bg: color-mix(in oklab, var(--wt-dg-fg) 6%, transparent);
 
   flex-wrap: nowrap;
   gap: 2px;
@@ -340,12 +350,12 @@
 }
 
 .wt-dg-fmt .wt-dg-button:hover:not(:disabled) {
-  border-color: color-mix(in oklab, var(--wt-dg-fg) 24%, transparent);
+  border-color: color-mix(in oklab, var(--wt-dg-fg) 40%, transparent);
 }
 
 .wt-dg-fmt .wt-dg-button.is-pressed,
 .wt-dg-fmt .wt-dg-button.is-active {
-  border-color: color-mix(in oklab, var(--primary, #f3b88f) 75%, transparent);
+  border-color: var(--primary, #f3b88f);
   background: var(--wt-dg-pressed);
   color: var(--wt-dg-pressed-fg);
 }
@@ -1209,7 +1219,8 @@
  * focus and range borders stay untouched. Headers use ::before: AG Grid draws separators with ::after.
  */
 .wt-datagrid .ag-cell.wt-dg-bordered::after,
-.wt-datagrid .ag-header-cell.wt-dg-bordered::before {
+.wt-datagrid .ag-header-cell.wt-dg-bordered::before,
+.wt-datagrid .ag-header-group-cell.wt-dg-bordered::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -1220,13 +1231,16 @@
   border-left: var(--wt-bl, 0 none);
 }
 /* The header label carries AG Grid's own weight and style; restate the layout's on it. */
-.wt-datagrid .ag-header-cell.wt-dg-h-weight .ag-header-cell-text {
+.wt-datagrid .ag-header-cell.wt-dg-h-weight .ag-header-cell-text,
+.wt-datagrid .ag-header-group-cell.wt-dg-h-weight .ag-header-group-text {
   font-weight: var(--wt-h-weight);
 }
-.wt-datagrid .ag-header-cell.wt-dg-h-italic .ag-header-cell-text {
+.wt-datagrid .ag-header-cell.wt-dg-h-italic .ag-header-cell-text,
+.wt-datagrid .ag-header-group-cell.wt-dg-h-italic .ag-header-group-text {
   font-style: italic;
 }
-.wt-datagrid .ag-header-cell.wt-dg-h-underline .ag-header-cell-text {
+.wt-datagrid .ag-header-cell.wt-dg-h-underline .ag-header-cell-text,
+.wt-datagrid .ag-header-group-cell.wt-dg-h-underline .ag-header-group-text {
   text-decoration: underline;
 }
 /* Header alignment. Numeric headers reverse their label, so set the direction explicitly. */
@@ -1241,6 +1255,16 @@
 .wt-datagrid .ag-header-cell.wt-dg-h-right .ag-header-cell-label {
   flex-direction: row-reverse;
   justify-content: flex-start;
+}
+/* Group headers: the label row takes the alignment. */
+.wt-datagrid .ag-header-group-cell.wt-dg-h-left .ag-header-group-cell-label {
+  justify-content: flex-start;
+}
+.wt-datagrid .ag-header-group-cell.wt-dg-h-center .ag-header-group-cell-label {
+  justify-content: center;
+}
+.wt-datagrid .ag-header-group-cell.wt-dg-h-right .ag-header-group-cell-label {
+  justify-content: flex-end;
 }
 /* A header template lists its parts in visual order. */
 .wt-datagrid .ag-header-cell.wt-dg-h-right .wt-dg-hdr .ag-header-cell-label {

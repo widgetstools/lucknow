@@ -1,6 +1,5 @@
 import {
   CELL_PARTS,
-  FILL_COLORS,
   HEADER_ICONS,
   HEADER_PARTS,
   MAX_DECIMALS,
@@ -16,7 +15,6 @@ import {
   type HeaderPatch,
   type LayoutController,
   type Op,
-  type TextFormat,
   type TextPatch,
 } from '@widgetstools/grid-config';
 import {
@@ -26,6 +24,7 @@ import {
   DollarSign,
   Flag,
   Hash,
+  ListTree,
   Lock,
   MoreHorizontal,
   Percent,
@@ -38,46 +37,53 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
-import { AlignField } from './composites/align-field';
-import { BorderEditor } from './composites/border-editor';
-import { ColorField } from './composites/color-field';
-import { CommitInput } from './composites/commit-input';
+import { ColumnTree } from './ColumnTree';
+import { TextRow, TextSections } from './composites/editor-fields';
 import { FieldRow, Section } from './composites/field-row';
 import { OrderedList } from './composites/ordered-list';
 import { Stepper } from './composites/stepper';
-import { StyleFields } from './composites/style-fields';
+import { EditorFooter, EditorHeader, StudioShell } from './composites/studio-shell';
+import { GroupEditor } from './GroupEditor';
 import { columnChanges, type ColumnChange } from './lib/changes';
+import type { ColumnStatePatch, InspectorColumn } from './types';
 import { Button } from './ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from './ui/sheet';
 import { Switch } from './ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 import { Textarea } from './ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
 import { Tooltip, TooltipProvider } from './ui/tooltip';
 
-export interface InspectorColumn {
-  id: string;
-  /** The column's own name, before any label from the layout. */
-  name: string;
-  type?: 'text' | 'number' | 'date' | 'boolean';
-}
+export type { InspectorColumn };
 
 export interface ColumnInspectorProps {
   /** The grid's layout; every edit is an operation on it, so it can be undone and saved. */
   controller: LayoutController;
+  /** Every column, in the grid's display order, with its grid state. */
   columns: readonly InspectorColumn[];
   colId: string;
   onColumnChange: (colId: string) => void;
   onClose: () => void;
+  /** Shows, hides, pins or sizes a column. Without it the column list shows names only. */
+  onColumnState?: (colId: string, patch: ColumnStatePatch) => void;
 }
 
-const HEADER_PART_LABELS: Record<HeaderPart, string> = { label: 'Label and icon', sort: 'Sort indicator', filter: 'Filter button', menu: 'Menu button' };
-const CELL_PART_LABELS: Record<CellPart, string> = { change: 'Change arrow', value: 'Value', bar: 'Data bar', badge: 'Change badge' };
+const HEADER_PART_LABELS: Record<HeaderPart, string> = {
+  label: 'Label and icon',
+  sort: 'Sort indicator',
+  filter: 'Filter button',
+  menu: 'Menu button',
+};
+const CELL_PART_LABELS: Record<CellPart, string> = {
+  change: 'Change arrow',
+  value: 'Value',
+  bar: 'Data bar',
+  badge: 'Change badge',
+};
 const ICONS: Record<HeaderIcon, { label: string; Icon: LucideIcon }> = {
   dollar: { label: 'Dollar', Icon: DollarSign },
   percent: { label: 'Percent', Icon: Percent },
@@ -96,16 +102,90 @@ const NONE = 'none';
 type View = 'cells' | 'header' | 'json';
 
 /**
- * The column sheet: everything about one column's look, over the right edge of the grid. Cells and
- * Header have the same sections (text, fill and alignment, borders, parts), led by what only they
- * have: number format for cells, label and icon for headers. Every control is one layout operation,
- * applied at once, so ⌘Z undoes it and Save in the layout menu keeps it.
+ * Grid Studio for columns: a sheet over the right edge of the grid. The editor shows one column
+ * (Cells and Header have the same sections, led by number format for cells and label and icon for
+ * headers) or one group. "All columns" opens the column list beside it, to group, show, pin and size
+ * columns. Every control is one layout operation, applied at once, so ⌘Z undoes it and Save in the
+ * layout menu keeps it; showing, pinning and sizing are grid state, saved with the layout too.
  */
-export function ColumnInspector({ controller, columns, colId, onColumnChange, onClose }: ColumnInspectorProps) {
+export function ColumnInspector({ controller, columns, colId, onColumnChange, onClose, onColumnState }: ColumnInspectorProps) {
   useSyncExternalStore(controller.subscribe, () => controller.version);
+  const [listOpen, setListOpen] = useState(false);
+  const [groupId, setGroupId] = useState<string | null>(null);
+  const editingGroup = groupId != null && !!controller.layout.groups?.[groupId];
+  const column = columns.find((c) => c.id === colId) ?? {
+    id: colId,
+    name: colId,
+  };
+
+  // ⌘Z / ⇧⌘Z (Ctrl+Z / Ctrl+Y) undo and redo while focus is in the sheet, outside text fields.
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if ((e.target as HTMLElement).matches('input, textarea')) return;
+    const mod = MAC ? e.metaKey : e.ctrlKey;
+    const key = e.key.toLowerCase();
+    if (mod && (key === 'z' || key === 'y')) {
+      e.preventDefault();
+      if (key === 'y' || e.shiftKey) controller.redo();
+      else controller.undo();
+    }
+  };
+  const selectColumn = (id: string) => {
+    setGroupId(null);
+    onColumnChange(id);
+  };
+  const listToggle = (
+    <Button variant="ghost" size="icon" aria-label="All columns" aria-pressed={listOpen} title="All columns and groups" onClick={() => setListOpen((o) => !o)}>
+      <ListTree />
+    </Button>
+  );
+
+  return (
+    <TooltipProvider delayDuration={400}>
+      <StudioShell
+        label={editingGroup ? `Customize group ${controller.layout.groups![groupId!]!.label}` : `Customize ${column.name}`}
+        description={`Changes apply to the grid as you make them. Undo with ${MAC ? '⌘Z' : 'Ctrl+Z'}.`}
+        onClose={onClose}
+        onKeyDown={onKeyDown}
+        list={
+          listOpen && (
+            <ColumnTree
+              controller={controller}
+              columns={columns}
+              selected={editingGroup ? { kind: 'group', id: groupId! } : { kind: 'column', id: colId }}
+              onSelect={(s) => (s.kind === 'group' ? setGroupId(s.id) : selectColumn(s.id))}
+              onColumnState={onColumnState}
+            />
+          )
+        }
+      >
+        {editingGroup ? (
+          <GroupEditor controller={controller} groupId={groupId!} columns={columns} onSelectColumn={selectColumn} onClose={onClose} />
+        ) : (
+          <ColumnEditor controller={controller} columns={columns} column={column} onColumnChange={selectColumn} onClose={onClose} listToggle={listToggle} />
+        )}
+      </StudioShell>
+    </TooltipProvider>
+  );
+}
+
+function ColumnEditor({
+  controller,
+  columns,
+  column,
+  onColumnChange,
+  onClose,
+  listToggle,
+}: {
+  controller: LayoutController;
+  columns: readonly InspectorColumn[];
+  column: InspectorColumn;
+  onColumnChange: (colId: string) => void;
+  onClose: () => void;
+  listToggle: React.ReactNode;
+}) {
+  const colId = column.id;
   const [view, setView] = useState<View>('cells');
   const body = useRef<HTMLDivElement>(null);
-  const column = columns.find((c) => c.id === colId) ?? { id: colId, name: colId };
   const numeric = column.type == null || column.type === 'number';
   const layout: ColumnLayout = controller.layout.columns[colId] ?? {};
   const format = layout.format;
@@ -121,151 +201,140 @@ export function ColumnInspector({ controller, columns, colId, onColumnChange, on
     body.current?.scrollTo?.({ top: 0 });
   }, [colId]);
 
-  // ⌘Z / ⇧⌘Z (Ctrl+Z / Ctrl+Y) undo and redo while focus is in the sheet, outside text fields.
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if ((e.target as HTMLElement).matches('input, textarea')) return;
-    const mod = MAC ? e.metaKey : e.ctrlKey;
-    const key = e.key.toLowerCase();
-    if (mod && (key === 'z' || key === 'y')) {
-      e.preventDefault();
-      if (key === 'y' || e.shiftKey) controller.redo();
-      else controller.undo();
-    }
-  };
-
-  return (
-    <TooltipProvider delayDuration={400}>
-      <Sheet open onOpenChange={(open) => !open && onClose()}>
-        <SheetContent
-          aria-label={`Customize ${column.name}`}
-          onKeyDown={onKeyDown}
-          onOpenAutoFocus={(e) => {
-            // Land on the Cells / Header switch rather than the first button.
-            e.preventDefault();
-            const root = e.currentTarget as HTMLElement | null;
-            requestAnimationFrame(() => root?.querySelector<HTMLElement>('[role="tab"][data-state="active"]')?.focus());
-          }}
-          onEscapeKeyDown={(e) => {
-            // In a text field, Escape puts the text back first; the next Escape closes the sheet.
-            if ((e.target as HTMLElement).matches('input, textarea')) e.preventDefault();
-          }}
-        >
-          <SheetTitle>Customize {column.name}</SheetTitle>
-          <SheetDescription>Changes apply to the grid as you make them. Undo with {MAC ? '⌘Z' : 'Ctrl+Z'}.</SheetDescription>
-
-          <header className="flex h-11 shrink-0 items-center gap-1 border-b border-border bg-card px-2">
-            <Select value={colId} onValueChange={onColumnChange}>
-              <SelectTrigger aria-label="Column" className="h-7 w-auto min-w-0 max-w-[200px] gap-1.5 bg-transparent px-2 text-sm font-semibold">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {columns.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    {c.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <span className="flex-1" />
-            <PresetsMenu disabled={!numeric} onPick={(f) => apply({ op: 'format.set', columns: ids, format: { ...f, header: format?.header } })} />
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" aria-label="More column actions" title="More">
-                  <MoreHorizontal />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => setView('json')}>
-                  <Braces /> Edit as JSON
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem disabled={!controller.layout.columns[colId]} onSelect={() => apply({ op: 'column.reset', columns: ids })}>
-                  <RotateCcw /> Reset column
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <Tooltip content="Close (Esc)">
-              <Button variant="ghost" size="icon" aria-label="Close" onClick={onClose}>
-                <X />
-              </Button>
-            </Tooltip>
-          </header>
-
-          <div ref={body} className="min-h-0 flex-1 overflow-y-auto">
-            {view === 'json' ? (
-              <JsonView value={layout} onBack={() => setView('cells')} onApply={(c) => apply({ op: 'column.set', columns: ids, column: c })} />
-            ) : (
-              <Tabs value={view} onValueChange={(v) => setView(v as View)}>
-                <div className="px-4 py-3">
-                  <TabsList aria-label="Part of the column">
-                    <TabsTrigger value="cells">Cells</TabsTrigger>
-                    <TabsTrigger value="header">Header</TabsTrigger>
-                  </TabsList>
-                </div>
-
-                <TabsContent value="cells">
-                  {numeric && <NumberSection format={format} onPatch={cells} />}
-                  <TextSections value={format} onPatch={cells} what="cell" />
-                  <Section
-                    title="Parts"
-                    aside={layout.cells?.parts && <ResetLink label="cell parts" onClick={() => apply({ op: 'cells.setParts', columns: ids, parts: null })} />}
-                  >
-                    <OrderedList
-                      label="Cell parts"
-                      items={CELL_PARTS.map((id) => ({ id, label: CELL_PART_LABELS[id], locked: id === 'value' }))}
-                      value={layout.cells?.parts ?? ['value']}
-                      onChange={(parts) => apply({ op: 'cells.setParts', columns: ids, parts: parts.join() === 'value' ? null : parts })}
-                    />
-                  </Section>
-                </TabsContent>
-
-                <TabsContent value="header">
-                  <Section title="Label">
-                    <TextRow label="Text" value={layout.header?.label} placeholder={column.name} onCommit={(v) => settings({ label: v.trim() || null })} />
-                    <TextRow label="Tooltip" value={layout.header?.tooltip} placeholder="None" onCommit={(v) => settings({ tooltip: v.trim() || null })} />
-                    <IconRow value={layout.header?.icon} onChange={(icon) => settings({ icon })} />
-                  </Section>
-                  <TextSections value={format?.header} onPatch={header} what="header" />
-                  <Section title="Parts" aside={layout.header?.parts && <ResetLink label="header parts" onClick={() => settings({ parts: null })} />}>
-                    <OrderedList
-                      label="Header parts"
-                      items={HEADER_PARTS.map((id) => ({ id, label: HEADER_PART_LABELS[id], locked: id === 'label' }))}
-                      value={layout.header?.parts ?? HEADER_PARTS}
-                      onChange={(parts) => settings({ parts: parts.join() === HEADER_PARTS.join() ? null : parts })}
-                    />
-                  </Section>
-                </TabsContent>
-              </Tabs>
-            )}
-          </div>
-
-          <footer className="flex h-11 shrink-0 items-center gap-2 border-t border-border bg-card px-3">
-            <ChangesButton changes={changes} />
-            <span className="flex-1" />
-            <Button onClick={onClose}>Done</Button>
-          </footer>
-        </SheetContent>
-      </Sheet>
-    </TooltipProvider>
-  );
-}
-
-/** Text, fill and alignment, and borders: the same rows for cells and for the header. */
-function TextSections({ value, onPatch, what }: { value: TextFormat | undefined; onPatch: (p: TextPatch) => void; what: 'cell' | 'header' }) {
   return (
     <>
-      <Section title="Text">
-        <StyleFields value={value} onPatch={onPatch} />
-      </Section>
-      <Section title="Fill and alignment">
-        <FieldRow label="Fill" changed={!!value?.background} onReset={() => onPatch({ background: null })}>
-          <ColorField label={`${what === 'cell' ? 'Cell' : 'Header'} fill`} value={value?.background} swatches={FILL_COLORS} onChange={(c) => onPatch({ background: c ?? null })} />
-        </FieldRow>
-        <AlignField value={value?.align} onChange={(align) => onPatch({ align })} />
-      </Section>
-      <Section title="Borders">
-        <BorderEditor value={value} onPatch={onPatch} />
-      </Section>
+      <EditorHeader>
+        {listToggle}
+        <Select value={colId} onValueChange={onColumnChange}>
+          <SelectTrigger aria-label="Column" className="h-7 w-auto min-w-0 max-w-[200px] gap-1.5 bg-transparent px-2 text-sm font-semibold">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {columns.map((c) => (
+              <SelectItem key={c.id} value={c.id}>
+                {c.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <span className="flex-1" />
+        <PresetsMenu
+          disabled={!numeric}
+          onPick={(f) =>
+            apply({
+              op: 'format.set',
+              columns: ids,
+              format: { ...f, header: format?.header },
+            })
+          }
+        />
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" aria-label="More column actions" title="More">
+              <MoreHorizontal />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => setView('json')}>
+              <Braces /> Edit as JSON
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem disabled={!controller.layout.columns[colId]} onSelect={() => apply({ op: 'column.reset', columns: ids })}>
+              <RotateCcw /> Reset column
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <Tooltip content="Close (Esc)">
+          <Button variant="ghost" size="icon" aria-label="Close" onClick={onClose}>
+            <X />
+          </Button>
+        </Tooltip>
+      </EditorHeader>
+
+      <div ref={body} className="min-h-0 flex-1 overflow-y-auto">
+        {view === 'json' ? (
+          <JsonView value={layout} onBack={() => setView('cells')} onApply={(c) => apply({ op: 'column.set', columns: ids, column: c })} />
+        ) : (
+          <Tabs value={view} onValueChange={(v) => setView(v as View)}>
+            <div className="px-4 py-3">
+              <TabsList aria-label="Part of the column">
+                <TabsTrigger value="cells">Cells</TabsTrigger>
+                <TabsTrigger value="header">Header</TabsTrigger>
+              </TabsList>
+            </div>
+
+            <TabsContent value="cells">
+              {numeric && <NumberSection format={format} onPatch={cells} />}
+              <TextSections value={format} onPatch={cells} what="cell" />
+              <Section
+                title="Parts"
+                aside={
+                  layout.cells?.parts && (
+                    <ResetLink
+                      label="cell parts"
+                      onClick={() =>
+                        apply({
+                          op: 'cells.setParts',
+                          columns: ids,
+                          parts: null,
+                        })
+                      }
+                    />
+                  )
+                }
+              >
+                <OrderedList
+                  label="Cell parts"
+                  items={CELL_PARTS.map((id) => ({
+                    id,
+                    label: CELL_PART_LABELS[id],
+                    locked: id === 'value',
+                  }))}
+                  value={layout.cells?.parts ?? ['value']}
+                  onChange={(parts) =>
+                    apply({
+                      op: 'cells.setParts',
+                      columns: ids,
+                      parts: parts.join() === 'value' ? null : parts,
+                    })
+                  }
+                />
+              </Section>
+            </TabsContent>
+
+            <TabsContent value="header">
+              <Section title="Label">
+                <TextRow label="Text" value={layout.header?.label} placeholder={column.name} onCommit={(v) => settings({ label: v.trim() || null })} />
+                <TextRow label="Tooltip" value={layout.header?.tooltip} placeholder="None" onCommit={(v) => settings({ tooltip: v.trim() || null })} />
+                <IconRow value={layout.header?.icon} onChange={(icon) => settings({ icon })} />
+              </Section>
+              <TextSections value={format?.header} onPatch={header} what="header" />
+              <Section title="Parts" aside={layout.header?.parts && <ResetLink label="header parts" onClick={() => settings({ parts: null })} />}>
+                <OrderedList
+                  label="Header parts"
+                  items={HEADER_PARTS.map((id) => ({
+                    id,
+                    label: HEADER_PART_LABELS[id],
+                    locked: id === 'label',
+                  }))}
+                  value={layout.header?.parts ?? HEADER_PARTS}
+                  onChange={(parts) =>
+                    settings({
+                      parts: parts.join() === HEADER_PARTS.join() ? null : parts,
+                    })
+                  }
+                />
+              </Section>
+            </TabsContent>
+          </Tabs>
+        )}
+      </div>
+
+      <EditorFooter>
+        <ChangesButton changes={changes} />
+        <span className="flex-1" />
+        <Button onClick={onClose}>Done</Button>
+      </EditorFooter>
     </>
   );
 }
@@ -277,7 +346,14 @@ function NumberSection({ format, onPatch }: { format: ColumnFormat | undefined; 
   return (
     <Section title="Numbers">
       <FieldRow label="Style" changed={!!f.numberStyle} onReset={() => onPatch({ numberStyle: null })}>
-        <Select value={f.numberStyle ?? 'number'} onValueChange={(v) => onPatch({ numberStyle: v === 'number' ? null : (v as ColumnFormat['numberStyle']) })}>
+        <Select
+          value={f.numberStyle ?? 'number'}
+          onValueChange={(v) =>
+            onPatch({
+              numberStyle: v === 'number' ? null : (v as ColumnFormat['numberStyle']),
+            })
+          }
+        >
           <SelectTrigger aria-label="Number style">
             <SelectValue />
           </SelectTrigger>
@@ -332,7 +408,19 @@ type IconSetting = { name: HeaderIcon; position: 'before' | 'after' };
 function IconRow({ value, onChange }: { value: IconSetting | undefined; onChange: (v: IconSetting | null) => void }) {
   return (
     <FieldRow label="Icon" changed={!!value} onReset={() => onChange(null)}>
-      <Select value={value?.name ?? NONE} onValueChange={(v) => onChange(v === NONE ? null : { name: v as HeaderIcon, position: value?.position ?? 'before' })}>
+      <Select
+        value={value?.name ?? NONE}
+        onValueChange={(v) =>
+          onChange(
+            v === NONE
+              ? null
+              : {
+                  name: v as HeaderIcon,
+                  position: value?.position ?? 'before',
+                },
+          )
+        }
+      >
         <SelectTrigger aria-label="Icon">
           <SelectValue />
         </SelectTrigger>
@@ -356,15 +444,6 @@ function IconRow({ value, onChange }: { value: IconSetting | undefined; onChange
           <ToggleGroupItem value="after">After</ToggleGroupItem>
         </ToggleGroup>
       )}
-    </FieldRow>
-  );
-}
-
-function TextRow({ label, value, placeholder, onCommit }: { label: string; value: string | undefined; placeholder: string; onCommit: (v: string) => void }) {
-  const id = useId();
-  return (
-    <FieldRow label={label} htmlFor={id} changed={!!value} onReset={() => onCommit('')}>
-      <CommitInput id={id} value={value ?? ''} placeholder={placeholder} maxLength={200} onCommit={onCommit} />
     </FieldRow>
   );
 }

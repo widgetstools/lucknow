@@ -23,6 +23,9 @@
     "dev": "vite",
     "build": "vite build && tsc -p tsconfig.build.json",
     "test": "vitest run",
+    "test:unit": "vitest run --project unit",
+    "test:visual": "vitest run --project visual",
+    "test:visual:update": "vitest run --project visual --update",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "peerDependencies": {
@@ -33,7 +36,8 @@
   },
   "dependencies": {
     "@widgetstools/design-system": "^0.1.0",
-    "@widgetstools/grid-config": "^0.1.0"
+    "@widgetstools/grid-config": "^0.1.0",
+    "lucide-react": "^1.87.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
@@ -41,13 +45,14 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "@vitest/browser-playwright": "^5.1.2",
     "ag-grid-community": "^36.2.0",
     "ag-grid-enterprise": "^36.2.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "fake-indexeddb": "^6.2.8",
     "jsdom": "^31.0.1",
-    "lucide-react": "^1.87.0",
+    "playwright": "^1.65.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwind-merge": "^3.7.3",

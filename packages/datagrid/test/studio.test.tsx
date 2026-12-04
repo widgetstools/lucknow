@@ -40,7 +40,7 @@ describe('Grid Studio', () => {
     await boot();
     fireEvent.click(screen.getByRole('button', { name: /Customize/ }));
     expect(await screen.findByRole('complementary', { name: 'Customize Price' })).toBeTruthy();
-    expect(last?.columns).toEqual([{ id: 'price', name: 'Price', type: 'number' }]);
+    expect(last?.columns).toEqual([{ id: 'price', name: 'Price', type: 'number', hidden: false, pinned: null, width: 200 }]);
   });
 
   it('adds Customize column… to the column menu', async () => {

@@ -78,7 +78,7 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
   });
 
   // Grid Studio: the column inspector, loaded the first time it opens.
-  const [sync] = useState(() => new ColumnSync((id) => formats.layout.layout.columns[id], formats));
+  const [sync] = useState(() => new ColumnSync((id) => formats.layout.layout.columns[id], formats, () => formats.layout.layout.groups));
   const [Inspector] = useState(() => {
     const load = props.studio;
     return load ? lazy(() => load().then((m) => ({ default: m.ColumnInspector }))) : null;
@@ -112,7 +112,7 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
 
     const options = withDefaults<TData>(withSeed(p.gridOptions ?? {}, seed, p.gridId));
     // The layout's column settings go in with the column definitions, so the grid starts with them.
-    if (options.columnDefs) options.columnDefs = sync.defs(options.columnDefs);
+    if (options.columnDefs) options.columnDefs = sync.layoutDefs(options.columnDefs);
     if (p.studio) options.getMainMenuItems = withCustomize(options.getMainMenuItems, (id) => openRef.current(id));
     const created = createGrid<TData>(el, options, {
       modules: p.modules ?? [AllEnterpriseModule],
@@ -170,6 +170,18 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
     api.addEventListener('cellFocused', onFocus);
     return () => {
       if (!api.isDestroyed()) api.removeEventListener('cellFocused', onFocus);
+    };
+  }, [api, sheetOpen]);
+
+  // While it is open, the column list follows the grid: shown, pinned, sized and moved columns.
+  const [, setColumnsVersion] = useState(0);
+  useEffect(() => {
+    if (!api || !sheetOpen) return;
+    const events = ['columnVisible', 'columnPinned', 'columnResized', 'columnMoved', 'displayedColumnsChanged'] as const;
+    const bump = () => setColumnsVersion((v) => v + 1);
+    for (const e of events) api.addEventListener(e, bump);
+    return () => {
+      if (!api.isDestroyed()) for (const e of events) api.removeEventListener(e, bump);
     };
   }, [api, sheetOpen]);
 
@@ -237,6 +249,7 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
                 columns={inspectorColumns(api, sync)}
                 colId={inspecting}
                 onColumnChange={setInspecting}
+                onColumnState={(colId, patch) => api.applyColumnState({ state: [{ colId, ...patch }] })}
                 onClose={() => {
                   setInspecting(null);
                   api.setFocusedCell(api.getFocusedCell()?.rowIndex ?? 0, inspecting);
@@ -275,9 +288,9 @@ function withCustomize<TData>(own: GetMainMenuItems<TData> | undefined, open: (c
   };
 }
 
-/** Every column the inspector can switch to, by its own name (before any label from the layout). */
+/** Every column in display order, by its own name (before any label from the layout), with its state. */
 function inspectorColumns(api: GridApi, sync: ColumnSync): ColumnInspectorProps['columns'] {
-  return (api.getColumns() ?? []).map((c) => {
+  return api.getAllGridColumns().map((c) => {
     const id = c.getColId();
     const def = c.getColDef();
     const t = def.cellDataType;
@@ -286,6 +299,9 @@ function inspectorColumns(api: GridApi, sync: ColumnSync): ColumnInspectorProps[
       id,
       name: ownColumnName(sync, c),
       type: numeric ? 'number' : t === 'text' || t === 'date' || t === 'boolean' ? t : undefined,
+      hidden: !c.isVisible(),
+      pinned: c.isPinnedLeft() ? 'left' : c.isPinnedRight() ? 'right' : null,
+      width: c.getActualWidth(),
     };
   });
 }

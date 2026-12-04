@@ -17,6 +17,7 @@ import {
   type HeaderIcon,
   type HeaderPart,
   type HeaderSettings,
+  type Layout,
 } from '@widgetstools/grid-config';
 
 import {
@@ -29,6 +30,7 @@ import {
   type FormatStore,
   type InlineStyle,
 } from './format';
+import { groupDefs, same } from './groups';
 
 /** Lucide paths (24×24, stroked) for the header icons a layout may name. */
 const ICON_PATHS: Record<HeaderIcon, string> = {
@@ -206,6 +208,7 @@ export class ColumnSync {
   constructor(
     private readonly columnOf: (colId: string) => ColumnLayout | undefined,
     private readonly store?: FormatStore,
+    private readonly groupsOf?: () => Layout['groups'],
   ) {
     this.renderer = makePartsRenderer((id) => columnOf(id)?.cells?.parts);
   }
@@ -316,6 +319,11 @@ export class ColumnSync {
     return out;
   }
 
+  /** The grid's definitions as the layout wants them: its groups, then each column's settings. */
+  layoutDefs<TData>(list: (ColDef<TData> | ColGroupDef<TData>)[]): (ColDef<TData> | ColGroupDef<TData>)[] {
+    return this.defs(this.groupsOf ? groupDefs(list, this.groupsOf()) : list);
+  }
+
   /** Every definition in a list (groups included), or the same list when nothing changes. */
   defs<TData>(list: (ColDef<TData> | ColGroupDef<TData>)[]): (ColDef<TData> | ColGroupDef<TData>)[] {
     let changed = false;
@@ -346,15 +354,6 @@ function withHeaderClasses(
   return [...classList(own), ...ours];
 }
 
-/** Value equality for column definition values: plain objects and arrays by content, the rest by identity. */
-function same(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
-  if (Array.isArray(a) !== Array.isArray(b)) return false;
-  const ka = Object.keys(a);
-  const kb = Object.keys(b);
-  return ka.length === kb.length && ka.every((k) => same((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
-}
 
 /**
  * More replacements than this in a second, each one answering the grid's own `newColumnsLoaded`,
@@ -382,7 +381,7 @@ export function bindColumns<TData>(api: GridApi<TData>, store: FormatStore, sync
     if (syncing || api.isDestroyed()) return false;
     const defs = api.getColumnDefs();
     if (!defs) return false;
-    const next = sync.defs(defs);
+    const next = sync.layoutDefs(defs);
     if (next === defs) return false;
     syncing = true;
     try {
@@ -390,6 +389,8 @@ export function bindColumns<TData>(api: GridApi<TData>, store: FormatStore, sync
     } finally {
       syncing = false;
     }
+    // Group headers take their label and style from the new definitions.
+    api.refreshHeader();
     return true;
   };
 

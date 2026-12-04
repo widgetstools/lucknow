@@ -17,10 +17,20 @@ export type ColorScheme = 'light' | 'dark';
 /** What the column inspector gets from the grid. */
 export interface ColumnInspectorProps {
   controller: LayoutController;
-  columns: { id: string; name: string; type?: 'text' | 'number' | 'date' | 'boolean' }[];
+  /** Every column in display order, with its grid state. */
+  columns: {
+    id: string;
+    name: string;
+    type?: 'text' | 'number' | 'date' | 'boolean';
+    hidden?: boolean;
+    pinned?: 'left' | 'right' | null;
+    width?: number;
+  }[];
   colId: string;
   onColumnChange: (colId: string) => void;
   onClose: () => void;
+  /** Shows, hides, pins or sizes a column. */
+  onColumnState?: (colId: string, patch: { hide?: boolean; pinned?: 'left' | 'right' | null; width?: number }) => void;
 }
 
 /** The parts of `@widgetstools/datagrid-studio` the grid uses. */

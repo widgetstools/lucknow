@@ -49,6 +49,7 @@
   --color-chrome-foreground: var(--chrome-foreground);
   --color-grid: var(--grid);
   --color-grid-chrome: var(--grid-chrome);
+  --color-grid-toolbar: var(--grid-toolbar);
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);

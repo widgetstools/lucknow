@@ -273,6 +273,9 @@ saved with the layout:
   a data bar and a change badge, in any order.
 - **Format**: number style, decimals, separators, K/M/B scale, negatives as -1.00 or (1.00), red
   for negatives, a prefix and suffix, and templates.
+- **Groups**: "All columns" lists every column with show, pin and width, and groups the selected
+  ones under a header with its own label and look. A group can keep its columns together and
+  open and close from its header, hiding the columns you pick while closed.
 
 ### How column settings reach the grid
 
@@ -283,6 +286,12 @@ created with them in `columnDefs`; after that, `bindColumns` applies a layout ch
 `setGridOption('columnDefs', …)` and refreshes the changed columns. Each column's own values are
 kept and put back when a setting is cleared, and definitions the app sets later get the layout's
 settings again.
+
+The layout's groups wrap top-level columns in `ColGroupDef`s (ids start with `wt-group:`, so the
+app's own groups are left alone). They are built from `getColumnDefs()`, which carries each
+column's width, sort, pinning and visibility, so grouping and ungrouping keep all of it; a group
+takes the place of its first member. Show, pin and width in the column list are column state
+(`applyColumnState`), not layout settings.
 
 Guards against wasted work:
 
@@ -356,6 +365,14 @@ switches light and dark (dark by default), `/` jumps to the quick filter, and th
 npm test
 ```
 
+`npm test` runs two Vitest projects: `unit` (jsdom, `npm run test:unit`) and `visual`
+(`npm run test:visual`), which renders the grid and the column sheet in dark and light in headless
+Chromium and compares them with the reference images in `test/visual/__screenshots__/`. They catch
+what unit tests can't, such as an AG Grid upgrade moving header markup or a theme change losing the
+grid lines. Playwright's Chromium must be installed once (`npx playwright install chromium-headless-shell`),
+or point `PLAYWRIGHT_CHROMIUM_EXECUTABLE` at another local build. After a visual change you mean to
+make, run `npm run test:visual:update`, look at the new images, and commit them with the change.
+
 ```bash
 npm run typecheck
 ```
@@ -377,9 +394,9 @@ packages/datagrid/
 │   ├── formatPresets.ts      Colors, templates and auto-format for the format toolbar
 │   ├── context.ts            useDataGrid()
 │   ├── useGridState.ts       Grid state hook used by the toolbars
-│   ├── icons.tsx             Inline SVG icons
+│   ├── icons.tsx             Toolbar icons (lucide-react)
 │   ├── types.ts              Public types
 │   └── styles.css            Layout and toolbar styles
 ├── demo/                     Vite demo app (npm run dev)
-└── test/                     Vitest + Testing Library tests
+└── test/                     Vitest + Testing Library tests; test/visual/ holds the screenshot tests
 ```

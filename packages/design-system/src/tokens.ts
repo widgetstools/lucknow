@@ -130,8 +130,10 @@ export interface SemanticColors {
   'chrome-foreground': string;
   /** Data grid body. In dark mode a lifted panel tone, so dense tables stay easy to read. */
   grid: string;
-  /** Grid header rows, side bar and the datagrid toolbars. */
+  /** Grid header rows and side bar. */
   'grid-chrome': string;
+  /** The datagrid's toolbars. In dark mode a step darker than the header, so the two read apart. */
+  'grid-toolbar': string;
   success: string;
   'success-foreground': string;
   warning: string;
@@ -194,6 +196,7 @@ export const colors: Record<ColorScheme, SemanticColors> = {
     'chrome-foreground': n[500],
     grid: n[0],
     'grid-chrome': n[100],
+    'grid-toolbar': n[100],
     success: g[600],
     'success-foreground': n[25],
     warning: y[500],
@@ -244,6 +247,7 @@ export const colors: Record<ColorScheme, SemanticColors> = {
     'chrome-foreground': n[300],
     grid: n[925],
     'grid-chrome': n[800],
+    'grid-toolbar': n[850],
     success: g[400],
     'success-foreground': n[975],
     warning: y[400],

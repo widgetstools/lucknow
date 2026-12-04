@@ -92,9 +92,9 @@ export class LayoutController {
     return this.future.at(-1)?.label;
   }
 
-  /** Explains an operation using this grid's column names. */
+  /** Explains an operation using this grid's column and group names. */
   explain(op: Op): string {
-    return explainOp(op, { columnName: this.columnName });
+    return explainOp(op, { columnName: this.columnName, groupName: (id) => this.draft.groups?.[id]?.label });
   }
 
   /**

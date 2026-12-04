@@ -10,6 +10,9 @@ Grid Studio's layout model, with no React and no DOM:
   Format operations: `format.update`, `format.updateHeader`, `format.clearHeader`, `format.set`,
   `format.clearAll`. Column operations: `header.update` (label, tooltip, icon, header parts),
   `cells.setParts` (change arrow, value, data bar, badge), `column.set`, `column.reset`.
+  Column groups (`groups` in a layout; a column belongs to one group at most): `group.create`,
+  `group.rename`, `group.style`, `group.setChildren`, `group.setCollapsible` (which columns hide
+  while the group is closed; one always stays), `group.setKeepTogether`, `group.remove`.
 - **LayoutController**: the saved layout, the working draft, and undo/redo with a label per step.
 
 ```ts

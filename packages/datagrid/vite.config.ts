@@ -1,13 +1,14 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
+import { playwright } from '@vitest/browser-playwright';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
 // One config for three jobs:
 //   vite        -> runs the demo in ./demo
 //   vite build  -> builds the library from ./src into ./dist
-//   vitest      -> runs ./test in jsdom
+//   vitest      -> runs ./test in jsdom, and ./test/visual in headless Chromium (screenshots)
 const here = fileURLToPath(new URL('.', import.meta.url));
 
 export default defineConfig(({ command }) => ({
@@ -43,13 +44,32 @@ export default defineConfig(({ command }) => ({
     },
     rollupOptions: {
       // Provided by the host app (peer dependencies).
-      external: [/^@widgetstools\//, /^react($|\/)/, /^react-dom($|\/)/, /^ag-grid-community($|\/)/, /^ag-grid-enterprise($|\/)/],
+      external: [/^@widgetstools\//, /^react($|\/)/, /^react-dom($|\/)/, /^ag-grid-community($|\/)/, /^ag-grid-enterprise($|\/)/, /^lucide-react($|\/)/],
     },
   },
   test: {
     root: here,
-    environment: 'jsdom',
-    include: ['test/**/*.test.{ts,tsx}'],
-    setupFiles: ['test/setup.ts'],
+    projects: [
+      {
+        extends: true,
+        test: { name: 'unit', environment: 'jsdom', include: ['test/**/*.test.{ts,tsx}'], exclude: ['test/visual/**'], setupFiles: ['test/setup.ts'] },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'visual',
+          include: ['test/visual/**/*.test.{ts,tsx}'],
+          browser: {
+            enabled: true,
+            headless: true,
+            // PLAYWRIGHT_CHROMIUM_EXECUTABLE runs them on another local Chromium build when needed.
+            provider: playwright({ launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined } }),
+            instances: [{ browser: 'chromium', viewport: { width: 1000, height: 640 } }],
+            // Strict colors: pixelmatch's default tolerance (0.1) misses a one-step change of grey.
+            expect: { toMatchScreenshot: { comparatorName: 'pixelmatch', comparatorOptions: { threshold: 0.01 } } },
+          },
+        },
+      },
+    ],
   },
 }));

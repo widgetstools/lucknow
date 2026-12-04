@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { columnFormatSchema, type ColumnFormat } from './format';
+import { columnFormatSchema, textFormatSchema, type ColumnFormat, type TextFormat } from './format';
 
 export const LAYOUT_SCHEMA_VERSION = 1;
 
@@ -61,6 +61,22 @@ export interface ColumnLayout {
 }
 
 /**
+ * A column group made in the studio: a header over some top-level columns. Membership only: the
+ * children keep the grid's current order, so grouping never moves columns apart or resets them.
+ */
+export interface GroupLayout {
+  label: string;
+  /** Member column ids. A column belongs to one group at most. */
+  columns: string[];
+  /** The group header's look: the same fields as a column header. */
+  format?: TextFormat;
+  /** Children stay side by side: none can be dragged out of the group. */
+  keepTogether?: boolean;
+  /** Children hidden while the group is closed. Set, the group gets an open/close button. */
+  whenClosed?: string[];
+}
+
+/**
  * Every customization of one grid, as plain JSON. Layouts are immutable: operations return a new
  * layout that shares every unchanged part with the old one, so "did column X change?" is an
  * identity check.
@@ -69,6 +85,8 @@ export interface Layout {
   schemaVersion: typeof LAYOUT_SCHEMA_VERSION;
   /** Per-column settings, keyed by column id. Columns with no settings have no entry. */
   columns: Readonly<Record<string, ColumnLayout>>;
+  /** Column groups, keyed by group id, in the order they were made. */
+  groups?: Readonly<Record<string, GroupLayout>>;
   /** Column arrangement, sort, filters and grouping, captured when the layout is saved. */
   state?: LayoutGridState;
 }
@@ -103,9 +121,21 @@ export const columnLayoutSchema: z.ZodType<ColumnLayout> = z.strictObject({
   cells: z.strictObject({ parts: cellPartsSchema.optional() }).optional(),
 });
 
+export const groupIdSchema = z.string().regex(/^[\w-]{1,64}$/, 'Letters, digits, - and _ only');
+const groupColumnsSchema = z.array(colIdSchema).min(1).max(1000).refine((c) => new Set(c).size === c.length, 'Each column once');
+
+export const groupLayoutSchema: z.ZodType<GroupLayout> = z.strictObject({
+  label: z.string().min(1).max(100),
+  columns: groupColumnsSchema,
+  format: textFormatSchema.optional(),
+  keepTogether: z.literal(true).optional(),
+  whenClosed: groupColumnsSchema.optional(),
+});
+
 export const layoutSchema: z.ZodType<Layout> = z.strictObject({
   schemaVersion: z.literal(LAYOUT_SCHEMA_VERSION),
   columns: z.record(colIdSchema, columnLayoutSchema),
+  groups: z.record(groupIdSchema, groupLayoutSchema).optional(),
   state: z
     .strictObject(Object.fromEntries(LAYOUT_STATE_KEYS.map((k) => [k, z.json().optional()])) as Record<LayoutStateKey, z.ZodOptional<z.ZodJSONSchema>>)
     .optional(),
@@ -146,4 +176,25 @@ export function withColumn(layout: Layout, colId: string, column: ColumnLayout |
     return { ...layout, columns: rest };
   }
   return { ...layout, columns: { ...layout.columns, [colId]: column } };
+}
+
+/**
+ * The layout with one group replaced; the same layout when nothing changes. Removing a group, or
+ * its last column, drops it; the `groups` key goes when the last group does.
+ */
+export function withGroup(layout: Layout, id: string, group: GroupLayout | undefined): Layout {
+  const groups = { ...layout.groups };
+  if (!group || !group.columns.length) {
+    if (!layout.groups?.[id]) return layout;
+    delete groups[id];
+  } else {
+    groups[id] = group;
+  }
+  const { groups: _old, ...rest } = layout;
+  return Object.keys(groups).length ? { ...rest, groups } : rest;
+}
+
+/** The id of the group a column belongs to, if any. */
+export function groupOf(layout: Layout, colId: string): string | undefined {
+  return Object.entries(layout.groups ?? {}).find(([, g]) => g.columns.includes(colId))?.[0];
 }

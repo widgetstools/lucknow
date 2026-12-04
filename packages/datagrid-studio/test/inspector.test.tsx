@@ -1,5 +1,5 @@
 import { LayoutController } from '@widgetstools/grid-config';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ColumnInspector } from '../src';
@@ -109,5 +109,68 @@ describe('ColumnInspector', () => {
     expect(column()).toBeUndefined();
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe('Column list and groups', () => {
+  function studio() {
+    const controller = new LayoutController();
+    const onColumnState = vi.fn();
+    const columns = [
+      { id: 'symbol', name: 'Symbol', type: 'text' as const, width: 90 },
+      { id: 'qty', name: 'Qty', type: 'number' as const, width: 80 },
+      { id: 'price', name: 'Price', type: 'number' as const, width: 100, pinned: 'left' as const },
+    ];
+    render(<ColumnInspector controller={controller} columns={columns} colId="symbol" onColumnChange={() => {}} onClose={() => {}} onColumnState={onColumnState} />);
+    fireEvent.click(screen.getByRole('button', { name: 'All columns' }));
+    return { controller, onColumnState };
+  }
+
+  it('groups the selected columns and opens the group in the editor', () => {
+    const { controller } = studio();
+    const group = screen.getByRole('button', { name: 'Group' }) as HTMLButtonElement;
+    expect(group.disabled).toBe(true);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Qty' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Price' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Group 2 selected' }));
+    expect(controller.layout.groups).toEqual({ 'group-1': { label: 'Group 1', columns: ['qty', 'price'] } });
+    expect(screen.getByRole('dialog', { name: 'Customize group Group 1' })).toBeTruthy();
+    expect(screen.getByText('Group of 2 columns')).toBeTruthy();
+  });
+
+  it('renames, keeps together, collapses and ungroups from the group editor', () => {
+    const { controller } = studio();
+    act(() => void controller.apply({ op: 'group.create', group: 'trade', label: 'Trade', columns: ['qty', 'price'] }));
+    fireEvent.click(screen.getByRole('button', { name: 'Trade' }));
+    const text = screen.getByRole('textbox', { name: 'Text' });
+    fireEvent.change(text, { target: { value: 'Execution' } });
+    fireEvent.keyDown(text, { key: 'Enter' });
+    fireEvent.click(screen.getByRole('switch', { name: 'Keep together' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Collapsible' }));
+    expect(controller.layout.groups?.trade).toEqual({ label: 'Execution', columns: ['qty', 'price'], keepTogether: true, whenClosed: ['price'] });
+    // One column always stays when the group is closed.
+    const hidden = within(screen.getByRole('group', { name: 'Hidden when closed' }));
+    expect((hidden.getAllByRole('checkbox')[0] as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Price from the group' }));
+    expect(controller.layout.groups?.trade?.columns).toEqual(['qty']);
+    fireEvent.click(screen.getByRole('button', { name: 'Ungroup' }));
+    expect(controller.layout.groups).toBeUndefined();
+    // With the group gone, the editor goes back to the column.
+    expect(screen.getByRole('dialog', { name: 'Customize Symbol' })).toBeTruthy();
+  });
+
+  it('shows, pins and sizes columns through the grid, and searches by name', () => {
+    const { onColumnState } = studio();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show Qty' }));
+    expect(onColumnState).toHaveBeenLastCalledWith('qty', { hide: true });
+    const width = screen.getByRole('textbox', { name: 'Width of Price' });
+    expect((width as HTMLInputElement).value).toBe('100');
+    fireEvent.change(width, { target: { value: '140' } });
+    fireEvent.keyDown(width, { key: 'Enter' });
+    expect(onColumnState).toHaveBeenLastCalledWith('price', { width: 140 });
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search columns' }), { target: { value: 'pri' } });
+    expect(within(screen.getByRole('list', { name: 'Columns' })).getAllByRole('listitem')).toHaveLength(1);
   });
 });

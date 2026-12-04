@@ -33,14 +33,24 @@ changes (click for the list by area) and closes the sheet. Every control makes o
 the layout on Enter or when you leave them; Escape in a text field puts the text back, and Escape
 elsewhere closes the sheet.
 
-`ColumnInspector` takes the grid's `LayoutController`, the columns it can switch between, the
-column shown, and `onColumnChange` / `onClose`. It depends on `@widgetstools/grid-config` only.
+"All columns" in the header opens the column list beside the editor: every column in the grid's
+order, under its group, with search, show, pin and width. Select columns and press Group to put
+them under a new header; pick a group to edit its label, header look (the header's text, fill and
+alignment), Keep together, and Collapsible with the columns hidden while closed. Ungroup is in the
+list and in the group's footer.
+
+`ColumnInspector` takes the grid's `LayoutController`, the columns it can switch between (with
+their hidden, pinned and width state), the column shown, and `onColumnChange` / `onClose`; with
+`onColumnState` the list can show, pin and size columns. It depends on `@widgetstools/grid-config` only.
 
 ## Pieces
 
 - `src/ui`: shadcn/ui components in the studio's dense sizes (Button, Input, Label, Tabs, Sheet,
   DropdownMenu, ToggleGroup, Select, Switch, Checkbox, Popover, Tooltip, Badge, Textarea).
-- `src/composites`: what the editors share: `FieldRow` and `Section` (label, reset), `StyleFields`,
+- `ColumnInspector.tsx` (the studio and the column editor), `ColumnTree.tsx` (the column list),
+  `GroupEditor.tsx`, `types.ts`.
+- `src/composites`: what the editors share: `StudioShell` (the sheet, list pane and editor header
+  and footer), `TextSections` (text, fill and alignment), `FieldRow` and `Section` (label, reset), `StyleFields`,
   `ColorField` (token swatches or any CSS color), `BorderEditor` (per side), `OrderedList` (drag by
   the grip, or Alt+↑/↓), `Stepper`, `AlignField`, `CommitInput`.
 - `src/lib/changes.ts`: which properties differ from the saved layout, for the footer's list.

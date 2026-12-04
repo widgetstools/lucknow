@@ -77,6 +77,30 @@ export function diffLayouts(a: Layout, b: Layout, ctx: ExplainContext = {}): Lay
     }
   }
 
+  const groupIds = [...new Set([...Object.keys(b.groups ?? {}), ...Object.keys(a.groups ?? {})])];
+  for (const id of groupIds) {
+    const before = a.groups?.[id];
+    const after = b.groups?.[id];
+    if (sameJson(before, after)) continue;
+    const names = (cols: string[]) => cols.map(name).join(', ');
+    if (!before) {
+      out.push({ kind: 'added', subject: `Group “${after!.label}”`, detail: names(after!.columns) });
+      continue;
+    }
+    if (!after) {
+      out.push({ kind: 'removed', subject: `Group “${before.label}”`, detail: '' });
+      continue;
+    }
+    const detail = [
+      before.label !== after.label ? `renamed “${after.label}”` : '',
+      sameJson(before.columns, after.columns) ? '' : `columns ${names(after.columns)}`,
+      ...formatChanges(before.format, after.format),
+      sameJson(before.whenClosed, after.whenClosed) ? '' : after.whenClosed ? `hides ${names(after.whenClosed)} when closed` : 'not collapsible',
+      !!before.keepTogether === !!after.keepTogether ? '' : after.keepTogether ? 'columns kept together' : 'columns can move out',
+    ].filter(Boolean);
+    out.push({ kind: 'changed', subject: `Group “${before.label}”`, detail: detail.join(', ') });
+  }
+
   for (const key of LAYOUT_STATE_KEYS) {
     const before = a.state?.[key];
     const after = b.state?.[key];

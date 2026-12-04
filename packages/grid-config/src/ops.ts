@@ -15,8 +15,11 @@ import {
   cellPartsSchema,
   colIdSchema,
   columnLayoutSchema,
+  groupIdSchema,
   headerPatchSchema,
   withColumn,
+  withGroup,
+  type GroupLayout,
   type CellPart,
   type ColumnLayout,
   type HeaderPatch,
@@ -24,9 +27,10 @@ import {
   type Layout,
 } from './layout';
 
-/** What `explain()` may ask about the grid: currently a column's display name. */
+/** What `explain()` may ask about the grid: display names of columns and groups. */
 export interface ExplainContext {
   columnName?: (colId: string) => string | undefined;
+  groupName?: (groupId: string) => string | undefined;
 }
 
 /**
@@ -298,7 +302,121 @@ export const columnReset = defineOp(
   },
 );
 
-/** Every operation the layout understands. Later phases add columns, groups, rules and more. */
+/* ───────────── Column groups ───────────── */
+
+const group = groupIdSchema;
+const label = z.string().trim().min(1).max(100);
+const members = z.array(colIdSchema).max(1000);
+
+/** Takes columns out of every group but `keep`, dropping groups left empty. */
+function release(layout: Layout, colIds: readonly string[], keep?: string): Layout {
+  const taken = new Set(colIds);
+  return Object.entries(layout.groups ?? {}).reduce((l, [id, g]) => {
+    if (id === keep || !g.columns.some((c) => taken.has(c))) return l;
+    return withGroup(l, id, settle({ ...g, columns: g.columns.filter((c) => !taken.has(c)) }));
+  }, layout);
+}
+
+/** Keeps `whenClosed` to current members, and at least one child showing; unset when empty. */
+function settle(g: GroupLayout): GroupLayout {
+  const hidden = g.whenClosed?.filter((c) => g.columns.includes(c));
+  const { whenClosed: _w, ...rest } = g;
+  return hidden?.length && hidden.length < g.columns.length ? { ...rest, whenClosed: hidden } : rest;
+}
+
+/** Applies a change to an existing group; the same layout when there is no such group or no change. */
+function editGroup(layout: Layout, id: string, edit: (g: GroupLayout) => GroupLayout): Layout {
+  const current = layout.groups?.[id];
+  if (!current) return layout;
+  const next = settle(edit(current));
+  return sameJson(current, next) ? layout : withGroup(layout, id, next);
+}
+
+const groupLabel = (id: string, ctx: ExplainContext) => `group “${ctx.groupName?.(id) ?? id}”`;
+
+export const groupCreate = defineOp(
+  'group.create',
+  { group, label, columns: members.min(1) },
+  {
+    apply: (layout, op) => {
+      if (layout.groups?.[op.group]) return layout;
+      const cols = [...new Set(op.columns)];
+      return withGroup(release(layout, cols), op.group, { label: op.label, columns: cols });
+    },
+    explain: (op, ctx) => `group “${op.label}” made from ${columnList(op.columns, ctx)}`,
+  },
+);
+
+export const groupRename = defineOp(
+  'group.rename',
+  { group, label },
+  {
+    apply: (layout, op) => editGroup(layout, op.group, (g) => ({ ...g, label: op.label })),
+    explain: (op, ctx) => `${groupLabel(op.group, ctx)} renamed “${op.label}”`,
+  },
+);
+
+export const groupStyle = defineOp(
+  'group.style',
+  { group, patch: textPatchSchema },
+  {
+    apply: (layout, op) =>
+      editGroup(layout, op.group, (g) => {
+        const format = compactFormat(patched<TextFormat>(g.format, op.patch)) as TextFormat | undefined;
+        const { format: _f, ...rest } = g;
+        return format ? { ...rest, format } : rest;
+      }),
+    explain: (op, ctx) => `${groupLabel(op.group, ctx)}: ${describe(op.patch)}`,
+  },
+);
+
+export const groupSetChildren = defineOp(
+  'group.setChildren',
+  { group, columns: members },
+  {
+    apply: (layout, op) => {
+      if (!layout.groups?.[op.group]) return layout;
+      const cols = [...new Set(op.columns)];
+      if (!cols.length) return withGroup(layout, op.group, undefined);
+      return editGroup(release(layout, cols, op.group), op.group, (g) => ({ ...g, columns: cols }));
+    },
+    explain: (op, ctx) => `${groupLabel(op.group, ctx)}: ${op.columns.length ? `columns ${columnList(op.columns, ctx)}` : 'removed'}`,
+  },
+);
+
+export const groupSetCollapsible = defineOp(
+  'group.setCollapsible',
+  { group, whenClosed: members.nullable() },
+  {
+    apply: (layout, op) => editGroup(layout, op.group, (g) => ({ ...g, whenClosed: op.whenClosed ?? undefined })),
+    explain: (op, ctx) =>
+      `${groupLabel(op.group, ctx)}: ${op.whenClosed?.length ? `hides ${columnList(op.whenClosed, ctx)} when closed` : 'not collapsible'}`,
+  },
+);
+
+export const groupSetKeepTogether = defineOp(
+  'group.setKeepTogether',
+  { group, keepTogether: z.boolean() },
+  {
+    apply: (layout, op) =>
+      editGroup(layout, op.group, (g) => {
+        const { keepTogether: _k, ...rest } = g;
+        return op.keepTogether ? { ...rest, keepTogether: true } : rest;
+      }),
+    explain: (op, ctx) => `${groupLabel(op.group, ctx)}: ${op.keepTogether ? 'columns kept together' : 'columns can move out'}`,
+  },
+);
+
+export const groupRemove = defineOp(
+  'group.remove',
+  { group },
+  {
+    apply: (layout, op) => withGroup(layout, op.group, undefined),
+    explain: (op, ctx) => `${groupLabel(op.group, ctx)} ungrouped`,
+  },
+);
+
+/** Every operation the layout understands. Later phases add rules, calculated columns and more. */
 export const OPERATIONS = [
   formatUpdate,
   formatUpdateHeader,
@@ -309,6 +427,13 @@ export const OPERATIONS = [
   cellsSetParts,
   columnSet,
   columnReset,
+  groupCreate,
+  groupRename,
+  groupStyle,
+  groupSetChildren,
+  groupSetCollapsible,
+  groupSetKeepTogether,
+  groupRemove,
 ] as const;
 
 type AnyDef = (typeof OPERATIONS)[number];
