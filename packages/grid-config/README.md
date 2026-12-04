@@ -27,6 +27,11 @@ Grid Studio's layout model, with no React and no DOM:
   message, flash, quiet period), `alert.remove`, `alert.toggle`. A row alert fires for a row when its
   condition turns true; a book alert reads aggregates only. Messages fill in `{Symbol}` and
   `{PCT_CHANGE([Price]):+0.0%}`.
+  Grid options (`options`, by name): `options.set` and `options.reset` (several names). Each value is
+  checked against the option's kind: true or false, a number, text, one of its values, JSON for
+  objects and lists, and an expression for `getRowHeight` (a number of pixels). Options that take a
+  function or a component (`getRowId`, renderers) are set in code; `rowData`, `columnDefs` and the
+  others the app or the layout owns are refused.
 - **LayoutController**: the saved layout, the working draft, and undo/redo with a label per step.
 
 ```ts
@@ -57,6 +62,19 @@ parentheses, prefix and suffix) and the presets (`TEMPLATES`, `TEXT_COLORS`, `FI
 
 Colors end up in a stylesheet, so the schema refuses anything that could load a resource or break out
 of a rule (`url(`, `image-set(`, `attr(`, `;`, `{`).
+
+### The options catalogue
+
+`OPTION_KINDS` (in the main entry) says, for each current AG Grid option, its kind, whether the grid
+only reads it at creation, and its values; `optionKind(name)` and `optionIssue(name, value)` read
+it. The `@widgetstools/grid-config/options` entry adds what a person needs to find one:
+`OPTION_CATALOGUE` (name, kind, description, default, AG Grid module, and a note for the ones set
+in code), `describeOption`, `searchOptions(query)` (every word in the name, description or module;
+exact names, then the most used, first) and `MOST_USED`.
+
+Both are generated from AG Grid's own declarations (`gridOptions.d.ts` and the types it uses) by
+`npm run gen:options`: 337 current options for 36.2.0 (deprecated ones are left out), 90 of them read
+only at creation. Run it again after updating AG Grid.
 
 `npm test`, `npm run typecheck`, `npm run build` (from this folder, or with `-w @widgetstools/grid-config`).
 

@@ -93,6 +93,7 @@ function setup(request: StudioRequest) {
     request,
     expressions: fakeExpressions(controller),
     alerts,
+    gridOptions: { value: (name: string) => ({ rowHeight: 25, tooltipTrigger: 'hover', animateRows: true })[name] },
   });
   const { rerender } = render(<ColumnInspector {...props()} />);
   return { controller, alerts, colId: () => colId };
@@ -255,5 +256,74 @@ describe('Alerts', () => {
     expect(alert().off).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Delete alert' }));
     expect(controller.layout.alerts).toBeUndefined();
+  });
+});
+
+describe('Grid options', () => {
+  it('finds options by words, sets each by its type, resets it, and asks before one that rebuilds the grid', () => {
+    const { controller } = setup({ section: 'options' });
+    const search = screen.getByRole('textbox', { name: 'Search grid options' });
+    fireEvent.change(search, { target: { value: 'row height' } });
+    const list = screen.getByRole('list', { name: 'Grid options' });
+    expect(within(list).getAllByRole('listitem')[0]!.textContent).toMatch(/^rowHeight/);
+
+    // A number: shown as the grid has it, committed on Enter.
+    const height = screen.getByRole('textbox', { name: 'rowHeight' });
+    expect(height).toHaveProperty('value', '25');
+    fireEvent.change(height, { target: { value: '36' } });
+    fireEvent.keyDown(height, { key: 'Enter' });
+    expect(controller.layout.options).toEqual({ rowHeight: 36 });
+    expect(screen.getByRole('radio', { name: 'Changed 1' })).toBeTruthy();
+
+    // An expression, checked and previewed against the rows.
+    typeExpr('getRowHeight', 'IF([Notional] > 1000000, 40, 28)');
+    expect(screen.getByText(/first rows: 40px, 28px, 28px/)).toBeTruthy();
+    fireEvent.click(within(screen.getByText('getRowHeight').closest('[data-option]') as HTMLElement).getByRole('button', { name: 'Apply' }));
+    expect(controller.layout.options?.getRowHeight).toBe('IF([Notional] > 1000000, 40, 28)');
+
+    // A boolean, and reset.
+    fireEvent.change(search, { target: { value: 'animateRows' } });
+    fireEvent.click(screen.getByRole('switch', { name: 'animateRows' }));
+    expect(controller.layout.options?.animateRows).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Reset animateRows' }));
+    expect(controller.layout.options?.animateRows).toBeUndefined();
+
+    // An object, as JSON; a bad one says why and changes nothing.
+    fireEvent.change(search, { target: { value: 'statusBar' } });
+    fireEvent.click(within(screen.getByText('statusBar').closest('[data-option]') as HTMLElement).getByRole('button', { name: 'Edit JSON' }));
+    const json = screen.getByRole('textbox', { name: 'statusBar JSON' });
+    fireEvent.change(json, { target: { value: '{"statusPanels": [' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply JSON' }));
+    expect(screen.getByRole('alert').textContent).toBeTruthy();
+    fireEvent.change(json, { target: { value: '{"statusPanels": [{"statusPanel": "agTotalRowCountComponent"}]}' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply JSON' }));
+    expect(controller.layout.options?.statusBar).toEqual({ statusPanels: [{ statusPanel: 'agTotalRowCountComponent' }] });
+
+    // A function is set in code: no control.
+    fireEvent.change(search, { target: { value: 'getRowId' } });
+    expect(screen.getByText('getRowId').closest('[data-option]')!.textContent).toMatch(/set it in code/);
+
+    // One the grid reads only at creation asks first: Cancel changes nothing, Rebuild grid sets it.
+    fireEvent.change(search, { target: { value: 'tooltipTrigger' } });
+    const before = controller.version;
+    const pick = () => {
+      fireEvent.keyDown(screen.getByRole('combobox', { name: 'tooltipTrigger' }), { key: 'Enter' });
+      fireEvent.click(screen.getByRole('option', { name: 'focus' }));
+    };
+    pick();
+    expect(screen.getByRole('alertdialog', { name: 'Rebuild the grid?' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(controller.version).toBe(before);
+    pick();
+    fireEvent.click(screen.getByRole('button', { name: 'Rebuild grid' }));
+    expect(controller.layout.options?.tooltipTrigger).toBe('focus');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+
+    // Changed lists what this layout sets; back goes to the columns.
+    fireEvent.change(search, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('radio', { name: /^Changed/ }));
+    expect(within(list).getAllByRole('listitem').map((li) => li.querySelector('[data-option]')!.getAttribute('data-option'))).toEqual(['getRowHeight', 'rowHeight', 'statusBar', 'tooltipTrigger']);
+    fireEvent.click(screen.getByRole('button', { name: 'Back to columns' }));
+    expect(screen.queryByRole('textbox', { name: 'Search grid options' })).toBeNull();
   });
 });

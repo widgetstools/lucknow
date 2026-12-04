@@ -37,6 +37,8 @@ export interface ColumnInspectorProps {
   expressions?: StudioExpressions;
   /** The grid's alert log, and a way to try an alert now. */
   alerts?: StudioAlerts;
+  /** The grid's options as they are now, for the Grid options panel. */
+  gridOptions?: StudioGridOptions;
 }
 
 /** One alert that fired, or a warning check on an edit. */
@@ -67,10 +69,15 @@ export interface StudioRequest {
   group?: string;
   list?: boolean;
   pick?: readonly string[];
-  /** Rules, alerts, or a calculated column (an id to edit, or none for a new one, placed after `after`). */
-  section?: 'rules' | 'alerts' | 'calculated';
+  /** Rules, alerts, grid options (an option to show), or a calculated column (an id to edit, or none for a new one, placed after `after`). */
+  section?: 'rules' | 'alerts' | 'calculated' | 'options';
   item?: string;
   after?: string;
+}
+
+/** The grid's options as they are now, set by the app, the layout or AG Grid's defaults. */
+export interface StudioGridOptions {
+  value(name: string): unknown;
 }
 
 /** The grid's expressions, as the studio's editors check and preview them. */
@@ -86,9 +93,33 @@ export interface StudioExpressions {
   preview(src: string, n?: number): { label: string; value: unknown }[];
 }
 
+/** Something the grid itself can do now, for the command palette. */
+export interface PaletteAction {
+  id: string;
+  label: string;
+  keywords?: string;
+  shortcut?: string;
+  run: () => void;
+}
+
+/** What the command palette (⌘K) gets from the grid. */
+export interface CommandPaletteProps {
+  controller: LayoutController;
+  columns: ColumnInspectorProps['columns'];
+  /** The focused cell's column. */
+  colId?: string;
+  actions: readonly PaletteAction[];
+  /** Opens the studio on a column, or on rules, alerts, a calculated column or an option. */
+  onOpen: (colId?: string, request?: StudioRequest) => void;
+  panels: { rules: boolean; alerts: boolean; options: boolean };
+  onClose: () => void;
+}
+
 /** The parts of `@widgetstools/datagrid-studio` the grid uses. */
 export interface StudioModule {
   ColumnInspector: ComponentType<ColumnInspectorProps>;
+  /** ⌘K. Without it the shortcut does nothing. */
+  CommandPalette?: ComponentType<CommandPaletteProps>;
 }
 
 export interface DataGridProps<TData = any> {

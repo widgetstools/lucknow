@@ -164,6 +164,14 @@ export function diffLayouts(a: Layout, b: Layout, ctx: ExplainContext = {}): Lay
   const alertsAfter = new Set((b.alerts ?? []).map((x) => x.id));
   for (const x of a.alerts ?? []) if (!alertsAfter.has(x.id)) out.push({ kind: 'removed', subject: `Alert “${x.name}”`, detail: '' });
 
+  for (const name of new Set([...Object.keys(a.options ?? {}), ...Object.keys(b.options ?? {})])) {
+    const before = a.options?.[name];
+    const after = b.options?.[name];
+    if (sameJson(before, after)) continue;
+    const kind = before === undefined ? 'added' : after === undefined ? 'removed' : 'changed';
+    out.push({ kind, subject: `Grid option ${name}`, detail: after === undefined ? '' : JSON.stringify(after) });
+  }
+
   for (const key of LAYOUT_STATE_KEYS) {
     const before = a.state?.[key];
     const after = b.state?.[key];

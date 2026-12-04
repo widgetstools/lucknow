@@ -1,6 +1,6 @@
 import { syncAgGridThemeMode } from '@widgetstools/design-system';
 import { agGridTheme } from '@widgetstools/design-system/ag-grid';
-import { createGrid, type GetMainMenuItems, type GridApi, type GridOptions } from 'ag-grid-community';
+import { createGrid, type GetMainMenuItems, type GridApi, type GridOptions, type GridState } from 'ag-grid-community';
 import { AllEnterpriseModule, LicenseManager } from 'ag-grid-enterprise';
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -12,6 +12,8 @@ import { bindColumns, ColumnSync, ownColumnName } from './columns';
 import { EditingDefs } from './editing';
 import { ExpressionRuntime } from './expressions';
 import { FormatStore } from './format';
+import { OptionSync } from './options';
+import { gridActions } from './palette';
 import { canGroup, GROUP_ID_PREFIX, groupColumns, selectedColumns } from './groups';
 import { withSeed } from './layouts/seedGrid';
 import { LayoutSession } from './layouts/session';
@@ -23,7 +25,7 @@ import { QuickFilterToolbar } from './toolbars/QuickFilterToolbar';
 import { cx, Toolbar } from './toolbars/Toolbar';
 import { Toasts } from './Toasts';
 import { ToolbarSwitcher } from './toolbars/ToolbarSwitcher';
-import type { ColumnInspectorProps, DataGridProps, StudioRequest, ToolbarId, ToolbarVisibility } from './types';
+import type { ColumnInspectorProps, CommandPaletteProps, DataGridProps, StudioRequest, ToolbarId, ToolbarVisibility } from './types';
 
 const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -96,10 +98,20 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
   );
   const [sync] = useState(() => new ColumnSync((id) => formats.layout.layout.columns[id], formats, () => formats.layout.layout.groups, expressions, editing));
   const [watcher, setWatcher] = useState<AlertWatcher<TData> | null>(null);
+  // The layout's grid options. One the grid only reads at creation makes it again (a new
+  // generation), with the rows and state of the one before.
+  const [optionSync] = useState(() => new OptionSync<TData>(() => formats.layout.layout, expressions));
+  const [generation, setGeneration] = useState(0);
+  const carry = useRef<{ state: GridState; rows?: TData[] } | null>(null);
   const [Inspector] = useState(() => {
     const load = props.studio;
     return load ? lazy(() => load().then((m) => ({ default: m.ColumnInspector }))) : null;
   });
+  const [Palette] = useState(() => {
+    const load = props.studio;
+    return load ? lazy(() => load().then((m) => ({ default: m.CommandPalette ?? NoPalette }))) : null;
+  });
+  const [palette, setPalette] = useState(false);
   const [inspecting, setInspecting] = useState<string | null>(null);
   const [request, setRequest] = useState<StudioRequest>({});
   const openRef = useRef<(colId?: string, request?: StudioRequest) => void>(() => {});
@@ -128,7 +140,13 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
     const p = propsRef.current;
     if (p.licenseKey) LicenseManager.setLicenseKey(p.licenseKey);
 
-    const options = withDefaults<TData>(withSeed(p.gridOptions ?? {}, seed, p.gridId));
+    const own = withDefaults<TData>(withSeed(p.gridOptions ?? {}, seed, p.gridId));
+    const options: GridOptions<TData> = { ...own, ...optionSync.creationOptions(own) };
+    if (carry.current) {
+      options.initialState = carry.current.state;
+      if (carry.current.rows) options.rowData = carry.current.rows;
+      carry.current = null;
+    }
     // The layout's column settings go in with the column definitions, so the grid starts with them.
     if (options.columnDefs) options.columnDefs = sync.layoutDefs(options.columnDefs);
     options.getMainMenuItems = withStudioItems(options.getMainMenuItems, formats.layout, p.studio ? (id, r) => openRef.current(id, r) : null);
@@ -148,10 +166,18 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
       e.source === 'edit' && editing.committed(e.column.getColId(), e.data);
     created.addEventListener('cellValueChanged', onCommitted as never);
     const detachLayouts = layouts?.attach(created);
+    const detachOptions = optionSync.attach(created, own, formats.subscribe, () => {
+      const rows: TData[] = [];
+      const clientSide = (created.getGridOption('rowModelType') ?? 'clientSide') === 'clientSide';
+      if (clientSide) created.forEachNode((n) => n.data && !n.group && rows.push(n.data));
+      carry.current = { state: created.getState(), ...(clientSide && { rows }) };
+      setGeneration((g) => g + 1);
+    });
     setApi(created);
     setWatcher(alertWatcher);
     p.onGridReady?.(created);
     return () => {
+      detachOptions();
       detachLayouts?.();
       unhearAlerts();
       alertWatcher.destroy();
@@ -162,7 +188,7 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
       setApi(null);
       created.destroy();
     };
-  }, [formats, layouts, seed, sync, expressions, alerts, editing]);
+  }, [formats, layouts, seed, sync, expressions, alerts, editing, optionSync, generation]);
 
   // Opens the inspector on a column: the one asked for, else the focused cell's, else the first.
   // The request opens a group or the column list; without one it shows the column.
@@ -178,15 +204,17 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
   );
   openRef.current = openInspector;
 
-  // ⌘I / Ctrl+I opens it while focus is in this grid.
+  // ⌘I / Ctrl+I opens it while focus is in this grid, and ⌘K / Ctrl+K the command palette.
   const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!Inspector) return;
     const onKey = (e: KeyboardEvent) => {
-      if (!(MAC ? e.metaKey : e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'i') return;
+      const key = e.key.toLowerCase();
+      if (!(MAC ? e.metaKey : e.ctrlKey) || e.altKey || e.shiftKey || (key !== 'i' && key !== 'k')) return;
       if (!rootRef.current?.contains(e.target as Node)) return;
       e.preventDefault();
-      openRef.current();
+      if (key === 'k') setPalette(true);
+      else openRef.current();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -238,6 +266,9 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
     [api, formats, layouts, Inspector, openInspector],
   );
 
+  // Read when the palette opens: which exports there are, whether editing is on, unsaved changes.
+  const paletteActions = useMemo(() => (api && palette ? gridActions(api, layouts, propsRef.current.exportFileName ?? 'export') : []), [api, layouts, palette]);
+
   const hasCustom = children != null && children !== false;
   const show = { ...visibility, custom: visibility.custom && hasCustom };
   const anyToolbar = Object.values(show).some(Boolean);
@@ -285,11 +316,29 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
                 request={request}
                 expressions={expressions}
                 alerts={watcher ? { center: alerts, test: (id) => watcher.test(id) } : undefined}
+                gridOptions={{ value: (name) => (api.isDestroyed() ? undefined : api.getGridOption(name as never)) }}
                 onColumnChange={setInspecting}
                 onColumnState={(colId, patch) => api.applyColumnState({ state: [{ colId, ...patch }] })}
                 onClose={() => {
                   setInspecting(null);
                   api.setFocusedCell(api.getFocusedCell()?.rowIndex ?? 0, inspecting);
+                }}
+              />
+            </Suspense>
+          )}
+          {Palette && api && palette && (
+            <Suspense fallback={null}>
+              <Palette
+                controller={formats.layout}
+                columns={inspectorColumns(api, sync)}
+                colId={api.getFocusedCell()?.column.getColId()}
+                actions={paletteActions}
+                onOpen={openInspector}
+                panels={{ rules: true, alerts: !!watcher, options: true }}
+                onClose={() => {
+                  setPalette(false);
+                  const cell = api.getFocusedCell();
+                  if (cell) api.setFocusedCell(cell.rowIndex, cell.column, cell.rowPinned);
                 }}
               />
             </Suspense>
@@ -371,6 +420,8 @@ function withStudioItems<TData>(
 }
 
 /** Every column in display order, by its own name (before any label from the layout), with its state. */
+const NoPalette = (_: CommandPaletteProps) => null;
+
 function inspectorColumns(api: GridApi, sync: ColumnSync): ColumnInspectorProps['columns'] {
   return api.getAllGridColumns().map((c) => {
     const id = c.getColId();

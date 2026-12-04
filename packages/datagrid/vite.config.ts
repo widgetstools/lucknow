@@ -28,6 +28,7 @@ export default defineConfig(({ command }) => ({
             '@widgetstools/design-system/tokens.css': resolve(here, '../design-system/css/tokens.css'),
             '@widgetstools/design-system/fonts.css': resolve(here, '../design-system/css/fonts.css'),
             '@widgetstools/design-system': resolve(here, '../design-system/src/index.ts'),
+            '@widgetstools/grid-config/options': resolve(here, '../grid-config/src/options/index.ts'),
             '@widgetstools/grid-config': resolve(here, '../grid-config/src/index.ts'),
             '@widgetstools/datagrid-studio': resolve(here, '../datagrid-studio/src/index.ts'),
           },

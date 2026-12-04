@@ -30,7 +30,7 @@ export { EditToolbar } from './toolbars/EditToolbar';
 export { ToolbarSwitcher } from './toolbars/ToolbarSwitcher';
 export type { ToolbarSwitcherProps } from './toolbars/ToolbarSwitcher';
 export { Icons } from './icons';
-export type { AlertNotice, ColorScheme, ColumnDefs, ColumnInspectorProps, DataGridProps, StudioAlerts, StudioExpressions, StudioModule, StudioRequest, ToolbarId, ToolbarVisibility } from './types';
+export type { AlertNotice, ColorScheme, ColumnDefs, ColumnInspectorProps, CommandPaletteProps, DataGridProps, PaletteAction, StudioAlerts, StudioExpressions, StudioGridOptions, StudioModule, StudioRequest, ToolbarId, ToolbarVisibility } from './types';
 export { ColumnSync, MAX_COLUMN_UPDATES_PER_SECOND, bindColumns, headerTemplate } from './columns';
 export { AlertCenter, AlertWatcher, ALERT_BUDGET_MS, formatValue, splitMessage } from './alerts';
 export { EditingDefs } from './editing';

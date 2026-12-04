@@ -95,4 +95,31 @@ describe.each(['dark', 'light'] as const)('%s', (scheme) => {
     await expect.element(alerts.getByRole('textbox', { name: 'Alert name' })).toBeVisible();
     await expect.element(alerts).toMatchScreenshot(`alerts-panel-${scheme}`);
   });
+
+  it('draws the grid options panel, its rebuild question and the command palette', async () => {
+    await show(scheme);
+    await page.getByRole('button', { name: 'Customize', exact: true }).click();
+    await page.getByRole('button', { name: 'More column actions' }).click();
+    await page.getByRole('menuitem', { name: 'Grid options…' }).click();
+    const panel = page.getByRole('dialog', { name: 'Grid options' });
+    await page.getByRole('textbox', { name: 'Search grid options' }).fill('row');
+    await expect.element(panel.getByRole('textbox', { name: 'rowHeight' })).toBeVisible();
+    await expect.element(panel).toMatchScreenshot(`options-panel-${scheme}`);
+
+    await page.getByRole('textbox', { name: 'Search grid options' }).fill('tooltipTrigger');
+    await page.getByRole('combobox', { name: 'tooltipTrigger' }).click();
+    await page.getByRole('option', { name: 'focus' }).click();
+    await expect.element(page.getByRole('alertdialog', { name: 'Rebuild the grid?' })).toBeVisible();
+    await expect.element(panel).toMatchScreenshot(`options-rebuild-${scheme}`);
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('button', { name: 'Close' }).click();
+
+    await userEvent.click(page.getByRole('gridcell').first());
+    await userEvent.keyboard('{Control>}k{/Control}');
+    await userEvent.keyboard('{Meta>}k{/Meta}');
+    const palette = page.getByRole('dialog', { name: 'Command palette' });
+    await page.getByRole('combobox', { name: 'Search actions' }).fill('row');
+    await expect.element(palette.getByRole('option').first()).toBeVisible();
+    await expect.element(palette).toMatchScreenshot(`palette-${scheme}`);
+  });
 });

@@ -11,9 +11,9 @@ export default defineConfig({
     emptyOutDir: true,
     sourcemap: true,
     lib: {
-      entry: resolve(here, 'src/index.ts'),
+      // The options catalogue is its own entry, loaded only by the studio and tools that search it.
+      entry: { 'grid-config': resolve(here, 'src/index.ts'), options: resolve(here, 'src/options/index.ts') },
       formats: ['es'],
-      fileName: 'grid-config',
     },
     rollupOptions: {
       external: [/^zod($|\/)/],

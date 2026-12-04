@@ -69,7 +69,11 @@ export {
   type HeaderPatch,
   type HeaderSettings,
   type Layout,
+  type OptionValue,
+  optionsSchema,
 } from './layout';
+export { AG_GRID_VERSION, OPTION_KINDS, optionIssue, optionKind } from './options/check';
+export type { OptionInfo, OptionKind } from './options/types';
 export {
   OPERATIONS,
   applyOp,

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { parse } from './expr/syntax';
+import { optionIssue } from './options/check';
 import { columnFormatSchema, textFormatSchema, type ColumnFormat, type TextFormat } from './format';
 
 export const LAYOUT_SCHEMA_VERSION = 1;
@@ -193,11 +194,24 @@ export interface Layout {
   rules?: readonly Rule[];
   /** Row and book alerts. */
   alerts?: readonly Alert[];
+  /** AG Grid options, by name, as plain JSON (an expression for expression options such as getRowHeight). */
+  options?: Readonly<Record<string, OptionValue>>;
   /** Column arrangement, sort, filters and grouping, captured when the layout is saved. */
   state?: LayoutGridState;
 }
 
 export const colIdSchema = z.string().min(1).max(200);
+
+/** A grid option's value in a layout. */
+export type OptionValue = string | number | boolean | null | OptionValue[] | { [key: string]: OptionValue };
+/** Grid options a layout sets, each checked against the catalogue's kinds. */
+export const optionsSchema = z.record(z.string().regex(/^[a-z]\w*$/).max(100), z.json()).superRefine((options, ctx) => {
+  if (Object.keys(options).length > 400) ctx.addIssue({ code: 'custom', message: 'At most 400 options' });
+  for (const [name, value] of Object.entries(options)) {
+    const issue = optionIssue(name, value);
+    if (issue) ctx.addIssue({ code: 'custom', path: [name], message: issue });
+  }
+}) as unknown as z.ZodType<Record<string, OptionValue>>;
 
 const headerShape = {
   label: z.string().min(1).max(100),
@@ -334,6 +348,7 @@ export const layoutSchema: z.ZodType<Layout> = z.strictObject({
     .max(200)
     .refine((a) => new Set(a.map((x) => x.id)).size === a.length, 'Each alert id once')
     .optional(),
+  options: optionsSchema.optional(),
   state: z
     .strictObject(Object.fromEntries(LAYOUT_STATE_KEYS.map((k) => [k, z.json().optional()])) as Record<LayoutStateKey, z.ZodOptional<z.ZodJSONSchema>>)
     .optional(),

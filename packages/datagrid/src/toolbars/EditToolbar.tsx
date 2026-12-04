@@ -1,5 +1,5 @@
 import type { GridApi, IRowNode } from 'ag-grid-community';
-import { memo, useMemo, useReducer } from 'react';
+import { memo, useEffect, useMemo, useReducer } from 'react';
 
 import { useDataGrid } from '../context';
 import { Icons } from '../icons';
@@ -8,7 +8,18 @@ import { Toolbar, ToolbarButton, ToolbarGroup, ToolbarSeparator, ToolbarSpacer }
 
 const readSelected = (api: GridApi) => api.getSelectedNodes().length;
 const readHistory = (api: GridApi) => ({ undo: api.getCurrentUndoSize(), redo: api.getCurrentRedoSize() });
-const readEditable = (api: GridApi) => api.getGridOption('defaultColDef')?.editable === true;
+export const readEditable = (api: GridApi) => api.getGridOption('defaultColDef')?.editable === true;
+
+// AG Grid fires no public event when defaultColDef changes: the toolbars showing it listen here.
+const editingListeners = new WeakMap<GridApi, Set<() => void>>();
+
+/** Turns editing on or off for every column that doesn't say otherwise (the toolbar or the palette). */
+export function toggleEditing(api: GridApi) {
+  const next = !readEditable(api);
+  if (!next) api.stopEditing();
+  api.setGridOption('defaultColDef', { ...api.getGridOption('defaultColDef'), editable: next });
+  editingListeners.get(api)?.forEach((fn) => fn());
+}
 
 /** Starts editing the first editable cell of a row. */
 function editRow(api: GridApi, node: IRowNode) {
@@ -32,18 +43,15 @@ export const EditToolbar = memo(function EditToolbar() {
     readHistory,
     { undo: 0, redo: 0 },
   );
-  // The grid's defaultColDef is the truth, read on each render (a cheap lookup). AG Grid fires no
-  // event when it changes, so the toggle below re-renders this toolbar itself.
+  // The grid's defaultColDef is the truth, read on each render (a cheap lookup).
   const [, rerender] = useReducer((n: number) => n + 1, 0);
-  const editable = !!api && readEditable(api);
-
-  const toggleEditing = () => {
+  useEffect(() => {
     if (!api) return;
-    const next = !readEditable(api);
-    if (!next) api.stopEditing();
-    api.setGridOption('defaultColDef', { ...api.getGridOption('defaultColDef'), editable: next });
-    rerender();
-  };
+    const set = editingListeners.get(api) ?? new Set();
+    editingListeners.set(api, set.add(rerender));
+    return () => void set.delete(rerender);
+  }, [api]);
+  const editable = !!api && readEditable(api);
 
   const addRow = () => {
     if (!api) return;
@@ -71,7 +79,7 @@ export const EditToolbar = memo(function EditToolbar() {
         icon={<Icons.pencil />}
         pressed={editable}
         disabled={!api}
-        onClick={toggleEditing}
+        onClick={() => api && toggleEditing(api)}
       />
       <ToolbarSeparator />
       <ToolbarGroup label="Rows">

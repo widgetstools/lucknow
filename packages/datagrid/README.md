@@ -160,7 +160,7 @@ The custom toolbar appears only when there are children, and `toolbars={{ custom
 | `seed` | parsed `seed.json` | — | Global layouts, the default layout, and columns/options when `gridOptions` has none. Checked, read once. |
 | `layoutStorage` | `LayoutStore \| false` | IndexedDB | Where layouts are kept; `false` keeps them in memory. Read once. |
 | `studio` | `() => Promise<StudioModule>` | — | Turns on Grid Studio, loaded the first time it opens: `studio={() => import('@widgetstools/datagrid-studio')}`. Read once. |
-| `onGridReady` | `(api: GridApi) => void` | | Called once with the grid API: the way to drive the grid. |
+| `onGridReady` | `(api: GridApi) => void` | | Called with the grid API: the way to drive the grid. Called again when a grid option that only applies at creation makes the grid again. |
 | `onAlert` | `(notice: AlertNotice) => void` | | Called for each alert that fires and each warning a check raises on an edit, for sound, desktop notifications or a log. Read once. |
 | `className`, `style` | | | Applied to the root element. |
 
@@ -337,6 +337,26 @@ book, a 500-row transaction checks 25–35 rows in the first 2 ms and the rest o
 (`test/alerts.test.ts` logs the numbers). The runtime keeps the last change of each column an
 expression reads, for PREV, CHANGE, PCT_CHANGE and UPDATED_WITHIN, and which rows were edited, for
 IS_EDITED.
+
+## Grid options and the command palette
+
+**Grid options…** in the sheet's ⋯ menu lists every current AG Grid option (337 for 36.2), with
+search, All / Changed / Most used, and a control by type: a switch, a number or text field, a list
+of values, a JSON editor for objects and lists, and an expression for `getRowHeight`
+(`IF([Qty] > 3000, 36, 28)`). An option that takes a function or a component says it is set in
+code. What you set is part of the layout, saved and undone like the rest.
+
+The grid applies them with `setGridOption`; clearing one puts the app's own value back. An option
+the grid only reads at creation ("rebuilds grid") asks first, then makes the grid again with its
+rows (client-side row model), column state, sort, filters and selection, so `onGridReady` is called
+again with the new API: keep the latest one.
+
+**⌘K** (Ctrl+K) in the grid opens the command palette: every setting the sheet has for every
+column ("Bold Price", "Format Px as currency", "Align Qty header right"), undo and redo with what
+they change, the toolbars' actions (autosize, fit, reset, editing on or off, export, save or discard
+the layout), what it can open (a column, the column list, rules, alerts, a calculated column, grid
+options) and the grid options themselves, which open the panel there. It needs a studio that
+exports `CommandPalette`.
 
 ### How column settings reach the grid
 

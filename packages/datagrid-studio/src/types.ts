@@ -26,10 +26,15 @@ export interface StudioRequest {
   group?: string;
   list?: boolean;
   pick?: readonly string[];
-  /** Rules, alerts, or a calculated column (an id to edit, or none for a new one, placed after `after`). */
-  section?: 'rules' | 'alerts' | 'calculated';
+  /** Rules, alerts, grid options (an option to show), or a calculated column (an id to edit, or none for a new one, placed after `after`). */
+  section?: 'rules' | 'alerts' | 'calculated' | 'options';
   item?: string;
   after?: string;
+}
+
+/** The grid's options as they are now, set by the app, the layout or AG Grid's defaults. */
+export interface StudioGridOptions {
+  value(name: string): unknown;
 }
 
 /** The grid's expressions, as the studio's editors check and preview them. */

@@ -10,7 +10,10 @@ const here = fileURLToPath(new URL('.', import.meta.url));
 export default defineConfig(({ command }) => ({
   plugins: [react()],
   resolve: {
-    alias: command === 'build' ? {} : { '@widgetstools/grid-config': resolve(here, '../grid-config/src/index.ts') },
+    alias: command === 'build' ? {} : {
+            '@widgetstools/grid-config/options': resolve(here, '../grid-config/src/options/index.ts'),
+            '@widgetstools/grid-config': resolve(here, '../grid-config/src/index.ts'),
+          },
   },
   build: {
     outDir: resolve(here, 'dist'),

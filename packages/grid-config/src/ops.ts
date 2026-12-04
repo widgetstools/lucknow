@@ -36,7 +36,9 @@ import {
   type HeaderPatch,
   type HeaderSettings,
   type Layout,
+  type OptionValue,
 } from './layout';
+import { optionIssue } from './options/check';
 
 /** What `explain()` may ask about the grid: display names of columns and groups. */
 export interface ExplainContext {
@@ -754,6 +756,42 @@ export const alertToggle = defineOp(
   },
 );
 
+/* ───────────── Grid options ───────────── */
+
+const optionName = z.string().regex(/^[a-z]\w*$/).max(100);
+const showValue = (v: unknown) => (typeof v === 'boolean' ? (v ? 'on' : 'off') : typeof v === 'string' ? v : JSON.stringify(v));
+
+export const optionsSet = defineOp(
+  'options.set',
+  {
+    name: optionName,
+    value: z.json(),
+  },
+  {
+    apply: (layout, op) => {
+      const issue = optionIssue(op.name, op.value);
+      if (issue) throw new Error(issue);
+      if (sameJson(layout.options?.[op.name], op.value)) return layout;
+      return { ...layout, options: { ...layout.options, [op.name]: op.value as OptionValue } };
+    },
+    explain: (op) => `grid option ${op.name}: ${showValue(op.value)}`,
+  },
+);
+
+export const optionsReset = defineOp(
+  'options.reset',
+  { names: z.array(optionName).min(1).max(400) },
+  {
+    apply: (layout, op) => {
+      if (!op.names.some((n) => layout.options && Object.hasOwn(layout.options, n))) return layout;
+      const options = Object.fromEntries(Object.entries(layout.options!).filter(([n]) => !op.names.includes(n)));
+      const { options: _o, ...rest } = layout;
+      return Object.keys(options).length ? { ...rest, options } : rest;
+    },
+    explain: (op) => `grid option${op.names.length > 1 ? 's' : ''} ${op.names.join(', ')} reset`,
+  },
+);
+
 /** Every operation the layout understands. */
 export const OPERATIONS = [
   formatUpdate,
@@ -787,6 +825,8 @@ export const OPERATIONS = [
   alertUpdate,
   alertRemove,
   alertToggle,
+  optionsSet,
+  optionsReset,
   groupSetKeepTogether,
   groupRemove,
 ] as const;

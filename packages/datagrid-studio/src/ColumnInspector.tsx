@@ -39,6 +39,7 @@ import {
   TriangleAlert,
   X,
   type LucideIcon,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
@@ -52,9 +53,10 @@ import { OrderedList } from './composites/ordered-list';
 import { Stepper } from './composites/stepper';
 import { EditorFooter, EditorHeader, StudioShell } from './composites/studio-shell';
 import { GroupEditor } from './GroupEditor';
+import { OptionsPanel } from './OptionsPanel';
 import { columnChanges, type ColumnChange } from './lib/changes';
 import { RuleEditor, RuleList } from './RulesPanel';
-import type { ColumnStatePatch, InspectorColumn, StudioAlerts, StudioExpressions, StudioRequest } from './types';
+import type { ColumnStatePatch, InspectorColumn, StudioAlerts, StudioExpressions, StudioGridOptions, StudioRequest } from './types';
 import { Button } from './ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
@@ -83,16 +85,22 @@ export interface ColumnInspectorProps {
   expressions?: StudioExpressions;
   /** The grid's alerts: the log, and testing one. Without it there is no Alerts panel. */
   alerts?: StudioAlerts;
+  /** The grid's options as they are now. Without it there is no Grid options panel. */
+  gridOptions?: StudioGridOptions;
 }
 
-/** Rules, alerts, or a calculated column (an id, or null for a new one placed after `after`). */
-type Place = { kind: 'rules' | 'alerts'; id: string | null } | { kind: 'calculated'; id: string | null; after?: string } | null;
-const sectionOf = (r: StudioRequest | undefined, alerts: boolean): Place =>
-  r?.section === 'rules' || (r?.section === 'alerts' && alerts)
-    ? { kind: r.section, id: r.item ?? null }
-    : r?.section === 'calculated'
-      ? { kind: 'calculated', id: r.item ?? null, after: r.after }
-      : null;
+/** Rules, alerts, grid options (an option to show), or a calculated column (an id, or null for a new one placed after `after`). */
+type Place = { kind: 'rules' | 'alerts' | 'options'; id: string | null } | { kind: 'calculated'; id: string | null; after?: string } | null;
+const sectionOf = (r: StudioRequest | undefined, has: { expressions: boolean; alerts: boolean; options: boolean }): Place =>
+  r?.section === 'options' && has.options
+    ? { kind: 'options', id: r.item ?? null }
+    : !has.expressions
+      ? null
+      : r?.section === 'rules' || (r?.section === 'alerts' && has.alerts)
+        ? { kind: r.section, id: r.item ?? null }
+        : r?.section === 'calculated'
+          ? { kind: 'calculated', id: r.item ?? null, after: r.after }
+          : null;
 
 const HEADER_PART_LABELS: Record<HeaderPart, string> = {
   label: 'Label and icon',
@@ -130,17 +138,18 @@ type View = 'cells' | 'header' | 'editing' | 'json';
  * columns. Every control is one layout operation, applied at once, so ⌘Z undoes it and Save in the
  * layout menu keeps it; showing, pinning and sizing are grid state, saved with the layout too.
  */
-export function ColumnInspector({ controller, columns, colId, onColumnChange, onClose, onColumnState, request, expressions, alerts }: ColumnInspectorProps) {
+export function ColumnInspector({ controller, columns, colId, onColumnChange, onClose, onColumnState, request, expressions, alerts, gridOptions }: ColumnInspectorProps) {
   useSyncExternalStore(controller.subscribe, () => controller.version);
   const [listOpen, setListOpen] = useState(!!request?.list);
   const [groupId, setGroupId] = useState<string | null>(request?.group ?? null);
-  const [section, setSection] = useState<Place>(() => (expressions ? sectionOf(request, !!alerts) : null));
+  const has = { expressions: !!expressions, alerts: !!alerts, options: !!gridOptions };
+  const [section, setSection] = useState<Place>(() => sectionOf(request, has));
   // A later request while open: show what it asks for.
   useEffect(() => {
     if (!request) return;
     if (request.list) setListOpen(true);
     setGroupId(request.group ?? null);
-    setSection(expressions ? sectionOf(request, !!alerts) : null);
+    setSection(sectionOf(request, has));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request]);
   const editingGroup = groupId != null && !!controller.layout.groups?.[groupId];
@@ -167,12 +176,21 @@ export function ColumnInspector({ controller, columns, colId, onColumnChange, on
   };
   const toColumns = () => setSection(null);
 
-  if (section && expressions) {
+  if (section?.kind === 'options' && gridOptions) {
+    return (
+      <TooltipProvider delayDuration={400}>
+        <StudioShell label="Grid options" description="Every AG Grid option, by its type. Changes apply as you make them." onClose={onClose} onKeyDown={onKeyDown}>
+          <OptionsPanel controller={controller} grid={gridOptions} expressions={expressions} focus={section.id ?? undefined} onBack={toColumns} onClose={onClose} />
+        </StudioShell>
+      </TooltipProvider>
+    );
+  }
+  if (section && section.kind !== 'options' && expressions) {
     const rules = controller.layout.rules ?? [];
     const rule = section.kind === 'rules' ? (rules.find((r) => r.id === section.id) ?? rules[0]) : undefined;
     const alertList = controller.layout.alerts ?? [];
     const alert = section.kind === 'alerts' ? (alertList.find((a) => a.id === section.id) ?? alertList[0]) : undefined;
-    const title = { rules: 'Rules', alerts: 'Alerts', calculated: section.id ? 'Edit calculated column' : 'Add calculated column' }[section.kind];
+    const title = { rules: 'Rules', alerts: 'Alerts', options: 'Grid options', calculated: section.id ? 'Edit calculated column' : 'Add calculated column' }[section.kind];
     return (
       <TooltipProvider delayDuration={400}>
         <StudioShell
@@ -244,7 +262,7 @@ export function ColumnInspector({ controller, columns, colId, onColumnChange, on
         {editingGroup ? (
           <GroupEditor controller={controller} groupId={groupId!} columns={columns} onSelectColumn={selectColumn} onClose={onClose} />
         ) : (
-          <ColumnEditor controller={controller} columns={columns} column={column} onColumnChange={selectColumn} onClose={onClose} listToggle={listToggle} expressions={expressions} alerts={!!alerts} onSection={expressions && setSection} />
+          <ColumnEditor controller={controller} columns={columns} column={column} onColumnChange={selectColumn} onClose={onClose} listToggle={listToggle} expressions={expressions} alerts={!!alerts} options={!!gridOptions} onSection={setSection} />
         )}
       </StudioShell>
     </TooltipProvider>
@@ -260,6 +278,7 @@ function ColumnEditor({
   listToggle,
   expressions,
   alerts,
+  options,
   onSection,
 }: {
   controller: LayoutController;
@@ -270,7 +289,8 @@ function ColumnEditor({
   listToggle: React.ReactNode;
   expressions?: StudioExpressions;
   alerts?: boolean;
-  onSection?: (s: Place) => void;
+  options?: boolean;
+  onSection: (s: Place) => void;
 }) {
   const colId = column.id;
   const [view, setView] = useState<View>('cells');
@@ -324,7 +344,7 @@ function ColumnEditor({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {onSection && (
+            {expressions && (
               <>
                 {controller.layout.calculated?.[colId] && (
                   <DropdownMenuItem onSelect={() => onSection({ kind: 'calculated', id: colId })}>
@@ -342,9 +362,14 @@ function ColumnEditor({
                     <Bell /> Alerts…
                   </DropdownMenuItem>
                 )}
-                <DropdownMenuSeparator />
               </>
             )}
+            {options && (
+              <DropdownMenuItem onSelect={() => onSection({ kind: 'options', id: null })}>
+                <SlidersHorizontal /> Grid options…
+              </DropdownMenuItem>
+            )}
+            {(expressions || options) && <DropdownMenuSeparator />}
             <DropdownMenuItem onSelect={() => setView('json')}>
               <Braces /> Edit as JSON
             </DropdownMenuItem>

@@ -60,6 +60,19 @@ group's footer.
   severity, the message with `{Column}` and `{EXPRESSION:+0.0%}` filled in, flash row, the quiet
   period, and Test now, which shows the toast with today's values.
 
+**Grid options…** (with `gridOptions`, the grid's current values) opens every AG Grid option from
+grid-config's catalogue: search, All / Changed / Most used, grouped by module, each with its
+description, default, a "rebuilds grid" badge where it applies, and a control by kind (Switch,
+number or text field, Select of its values, a JSON editor, `ExprField` for `getRowHeight`, or a note
+for options set in code). A changed option is marked and has a reset button. One that rebuilds the
+grid asks first in an AlertDialog.
+
+**`CommandPalette`** (⌘K in the grid) searches, by any words, three groups: **Do it now** (undo and
+redo, the grid's own `actions`, and every column's sheet settings as layout operations, by the
+column's label or own name), **Open** (customize a column, the column list, rules, calculated
+column, alerts, grid options, through `onOpen`) and **Grid option** (opens the panel at it). ↑/↓
+move, Enter runs, Escape closes.
+
 Every expression is typed in `ExpressionEditor` (CodeMirror 6): columns complete after `[`,
 functions with their signature and help, mistakes are underlined with the message and a fix where
 there is one (an unknown column offers the closest name), and the line below shows the result type.
@@ -70,15 +83,17 @@ their hidden, pinned and width state), the column shown, and `onColumnChange` / 
 `onColumnState` the list can show, pin and size columns; with `expressions` (the grid's
 `ExpressionRuntime`, or anything with `columns`, `check`, `status`, `count` and `preview`) it offers
 rules, calculated columns and the Editing tab; with `alerts` (the grid's alert log and a `test`
-function) the Alerts panel. It depends on `@widgetstools/grid-config` only.
+function) the Alerts panel; with `gridOptions` the Grid options panel. It depends on `@widgetstools/grid-config` only.
 
 ## Pieces
 
 - `src/ui`: shadcn/ui components in the studio's dense sizes (Button, Input, Label, Tabs, Sheet,
-  DropdownMenu, ToggleGroup, Select, Switch, Checkbox, Popover, Tooltip, Badge, Textarea).
+  DropdownMenu, ToggleGroup, Select, Switch, Checkbox, Popover, Tooltip, Badge, Textarea,
+  AlertDialog).
 - `ColumnInspector.tsx` (the studio and the column editor), `ColumnTree.tsx` (the column list),
   `GroupEditor.tsx`, `RulesPanel.tsx` (rule list and editor), `CalculatedEditor.tsx`,
-  `EditingTab.tsx`, `AlertsPanel.tsx` (alert list, log and editor), `types.ts`.
+  `EditingTab.tsx`, `AlertsPanel.tsx` (alert list, log and editor), `OptionsPanel.tsx`,
+  `CommandPalette.tsx`, `types.ts`.
 - `src/composites`: what the editors share: `StudioShell` (the sheet, list pane and editor header
   and footer), `TextSections` (text, fill and alignment), `FieldRow` and `Section` (label, reset), `StyleFields`,
   `ColorField` (token swatches or any CSS color), `BorderEditor` (per side), `OrderedList` (drag by
