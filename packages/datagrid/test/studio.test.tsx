@@ -43,12 +43,12 @@ describe('Grid Studio', () => {
     expect(last?.columns).toEqual([{ id: 'price', name: 'Price', type: 'number', hidden: false, pinned: null, width: 200 }]);
   });
 
-  it('adds Customize column…, Add calculated column… and Rules… to the column menu', async () => {
+  it('adds Customize column…, Add calculated column…, Rules… and Alerts… to the column menu', async () => {
     const api = await boot();
     const getItems = api().getGridOption('getMainMenuItems')!;
     const column = api().getColumn('price')!;
-    const items = (getItems({ api: api(), column, defaultItems: ['autoSizeThis'] } as never) as { name: string; action: () => void }[]).slice(-3);
-    expect(items.map((i) => i.name)).toEqual(['Customize column…', 'Add calculated column…', 'Rules…']);
+    const items = (getItems({ api: api(), column, defaultItems: ['autoSizeThis'] } as never) as { name: string; action: () => void }[]).slice(-4);
+    expect(items.map((i) => i.name)).toEqual(['Customize column…', 'Add calculated column…', 'Rules…', 'Alerts…']);
     act(() => items[0]!.action());
     expect(await screen.findByRole('complementary', { name: 'Customize Price' })).toBeTruthy();
     act(() => items[1]!.action());
@@ -56,6 +56,9 @@ describe('Grid Studio', () => {
     act(() => items[2]!.action());
     expect(last?.request).toEqual({ section: 'rules' });
     expect(last?.expressions).toBeTruthy();
+    act(() => items[3]!.action());
+    expect(last?.request).toEqual({ section: 'alerts' });
+    expect(last?.alerts).toBeTruthy();
   });
 
   it('groups selected columns from the format toolbar and the column menu; dragging still only moves', async () => {
@@ -69,7 +72,7 @@ describe('Grid Studio', () => {
 
     // One column: the menu offers the column list, ready to pick more.
     expect(group.disabled).toBe(true);
-    expect(names('price')).toEqual(['Group columns…', 'Customize column…', 'Add calculated column…', 'Rules…']);
+    expect(names('price')).toEqual(['Group columns…', 'Customize column…', 'Add calculated column…', 'Rules…', 'Alerts…']);
     act(() => menu('price')[0]!.action());
     await screen.findByRole('complementary');
     expect(last?.request).toEqual({ list: true, pick: ['price'] });
@@ -85,7 +88,7 @@ describe('Grid Studio', () => {
 
     // Already a group: nothing to group, but it can be customized or ungrouped.
     await waitFor(() => expect(group.disabled).toBe(true));
-    expect(names('id')).toEqual(['Group columns…', 'Customize group “Group 1”…', 'Ungroup “Group 1”', 'Customize column…', 'Add calculated column…', 'Rules…']);
+    expect(names('id')).toEqual(['Group columns…', 'Customize group “Group 1”…', 'Ungroup “Group 1”', 'Customize column…', 'Add calculated column…', 'Rules…', 'Alerts…']);
     act(() => menu('id')[2]!.action());
     expect(last?.controller.layout.groups).toBeUndefined();
 

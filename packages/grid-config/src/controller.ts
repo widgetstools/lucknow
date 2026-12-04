@@ -100,6 +100,7 @@ export class LayoutController {
       groupName: (id) => d.groups?.[id]?.label,
       ruleName: (id) => d.rules?.find((r) => r.id === id)?.name,
       calcName: (id) => d.calculated?.[id]?.name,
+      alertName: (id) => d.alerts?.find((a) => a.id === id)?.name,
     });
   }
 

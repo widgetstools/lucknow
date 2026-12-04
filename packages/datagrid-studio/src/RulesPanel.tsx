@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 
 import { CommitInput } from './composites/commit-input';
 import { TextSections } from './composites/editor-fields';
-import { ExpressionEditor, ExprStatus } from './composites/expression-editor';
+import { ExprField } from './composites/expr-field';
 import { FieldRow, Section } from './composites/field-row';
 import { EditorFooter, EditorHeader } from './composites/studio-shell';
 import { cn } from './lib/utils';
@@ -128,14 +128,7 @@ export function RuleEditor({
   onClose: () => void;
 }) {
   const update = (patch: Parameters<typeof updateOp>[1]) => controller.apply(updateOp(rule.id, patch));
-  const [draft, setDraft] = useState(rule.when);
-  useEffect(() => setDraft(rule.when), [rule.id, rule.when]);
-  const result = useMemo(() => (expressions && draft.trim() ? expressions.check(draft) : undefined), [expressions, draft]);
-  const tick = useTick(1000);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const count = useMemo(() => (result?.ok && rule.target !== 'header' ? expressions!.count(draft) : null), [result, tick, rule.target]);
-  const canApply = draft !== rule.when && !!result?.ok;
-  const apply = () => canApply && update({ when: draft.trim() });
+  useTick(1000);
   const index = (controller.layout.rules ?? []).findIndex((r) => r.id === rule.id);
 
   return (
@@ -174,37 +167,16 @@ export function RuleEditor({
           {rule.target !== 'row' && <ColumnsField columns={columns} value={rule.columns ?? []} onChange={(ids) => update({ columns: ids.length ? ids : null })} />}
         </Section>
 
-        <Section title="When" aside={canApply && <span className="text-[11px] text-muted-foreground">{navigator.platform.includes('Mac') ? '⌘' : 'Ctrl+'}Enter applies</span>}>
+        <Section title="When">
           {expressions ? (
-            <div className="flex flex-col gap-2">
-              <ExpressionEditor
-                label="Condition"
-                value={draft}
-                onChange={setDraft}
-                onSubmit={apply}
-                check={(src) => expressions.check(src)}
-                columns={() => expressions.columns()}
-                placeholder='[Notional] >= 1000000 AND [Side] = "SELL"'
-              />
-              <div className="flex min-h-6 items-center gap-2">
-                <div className="flex-1">
-                  <ExprStatus result={result}>
-                    {count && `matches ${fmt.format(count.matches)} of ${fmt.format(count.rows)} rows`}
-                    {result?.ok && rule.target === 'header' && 'checked against the whole book'}
-                  </ExprStatus>
-                </div>
-                {draft !== rule.when && (
-                  <>
-                    <Button variant="ghost" size="sm" onClick={() => setDraft(rule.when)}>
-                      Revert
-                    </Button>
-                    <Button size="sm" disabled={!canApply} onClick={apply}>
-                      Apply
-                    </Button>
-                  </>
-                )}
-              </div>
-            </div>
+            <ExprField
+              label="Condition"
+              value={rule.when}
+              onApply={(when) => update({ when })}
+              expressions={expressions}
+              placeholder='[Notional] >= 1000000 AND [Side] = "SELL"'
+              describe={(src) => <Matches src={src} expressions={expressions} header={rule.target === 'header'} />}
+            />
           ) : (
             <p className="m-0 font-mono text-xs">{rule.when}</p>
           )}
@@ -260,4 +232,11 @@ function ColumnsField({ columns, value, onChange }: { columns: readonly Inspecto
       </Popover>
     </FieldRow>
   );
+}
+
+/** "matches 214 of 2,000 rows" for a condition, or how a header rule is checked. */
+export function Matches({ src, expressions, header }: { src: string; expressions: StudioExpressions; header?: boolean }) {
+  if (header) return <>checked against the whole book</>;
+  const c = expressions.count(src);
+  return <>{`matches ${fmt.format(c.matches)} of ${fmt.format(c.rows)} rows`}</>;
 }

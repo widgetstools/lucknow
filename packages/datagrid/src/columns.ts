@@ -31,6 +31,7 @@ import {
   type InlineStyle,
 } from './format';
 import type { ExpressionRuntime } from './expressions';
+import type { EditingDefs } from './editing';
 import { groupDefs, same } from './groups';
 
 /** Lucide paths (24×24, stroked) for the header icons a layout may name. */
@@ -170,6 +171,9 @@ const KEYS = [
   'cellStyle',
   'cellClassRules',
   'valueFormatter',
+  'editable',
+  'cellEditor',
+  'cellEditorParams',
 ] as const;
 type Key = (typeof KEYS)[number];
 type Patch = Partial<Pick<ColDef, Key>>;
@@ -211,6 +215,7 @@ export class ColumnSync {
     private readonly store?: FormatStore,
     private readonly groupsOf?: () => Layout['groups'],
     private readonly expressions?: ExpressionRuntime,
+    private readonly editing?: EditingDefs,
   ) {
     this.renderer = makePartsRenderer((id) => columnOf(id)?.cells?.parts);
   }
@@ -239,7 +244,7 @@ export class ColumnSync {
   }
 
   /** What the layout wants for a column, given the column's own definition. */
-  private wanted(id: string, own: Patch): Patch {
+  private wanted(id: string, own: Patch, def: ColDef): Patch {
     const column = this.columnOf(id);
     const f = column?.format;
     const h = f?.header;
@@ -289,6 +294,7 @@ export class ColumnSync {
     }
     const headerClasses = headerClassesOf(h);
     if (headerClasses.length) want.headerClass = withHeaderClasses(own.headerClass, headerClasses, (make) => this.callback(`hc:${id}`, own.headerClass, make));
+    if (this.editing) Object.assign(want, this.editing.patch(id, column?.editing, own, def));
     return want;
   }
 
@@ -304,7 +310,7 @@ export class ColumnSync {
       const current = def[k];
       own[k] = k in applied && same(current, applied[k]) ? originals[k] : current;
     }
-    const want = this.wanted(id, own);
+    const want = this.wanted(id, own, def);
     const next: Patch = {};
     let changed = false;
     for (const k of KEYS) {

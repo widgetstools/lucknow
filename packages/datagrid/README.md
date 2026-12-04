@@ -161,6 +161,7 @@ The custom toolbar appears only when there are children, and `toolbars={{ custom
 | `layoutStorage` | `LayoutStore \| false` | IndexedDB | Where layouts are kept; `false` keeps them in memory. Read once. |
 | `studio` | `() => Promise<StudioModule>` | — | Turns on Grid Studio, loaded the first time it opens: `studio={() => import('@widgetstools/datagrid-studio')}`. Read once. |
 | `onGridReady` | `(api: GridApi) => void` | | Called once with the grid API: the way to drive the grid. |
+| `onAlert` | `(notice: AlertNotice) => void` | | Called for each alert that fires and each warning a check raises on an edit, for sound, desktop notifications or a log. Read once. |
 | `className`, `style` | | | Applied to the root element. |
 
 ### Defaults the component adds
@@ -174,6 +175,8 @@ These are merged under your `gridOptions`, so anything you set wins:
 - `undoRedoCellEditing: true`
 - `sideBar: { toolPanels: ['columns', 'filters'], hiddenByDefault: true }` (opened by the main toolbar)
 - `defaultColDef.filter: true`
+- `invalidEditValueMode: 'block'`, so a value a check refuses keeps the editor open with the message
+  (Escape cancels the edit)
 
 ## The toolbars
 
@@ -307,11 +310,40 @@ stylesheet scoped to the grid. Aggregates are kept by delta from every transacti
 (`applyTransaction`, `applyTransactionAsync`, edits; a new `rowData` reloads them), and a change
 refreshes only the cells, rows and headers whose expressions read it, once per frame.
 
+## Editing and alerts
+
+Also in the layout, from the sheet's **Editing** tab and the **Alerts** panel ("Alerts…" in the
+column menu or the sheet's ⋯ menu):
+
+- **Who can edit** a column: as the grid sets it, never, always, or the rows a condition picks
+  (`[Status] = "NEW"`). Cells are only editable while Edit is on in the edit toolbar.
+- **Editor**: text (most characters), number (lowest, highest, step), date, a list of choices, or a
+  checkbox, as `cellEditor` and `cellEditorParams`.
+- **Checks** on a new value, as `cellEditorParams.getValidationErrors`: the condition reads the row
+  as it would be after the edit. Block keeps the editor open with the message; Warn lets the value
+  in and shows a toast.
+- **Alerts**: a row alert checks the rows each transaction changed and fires for a row when its
+  condition turns true; a book alert checks aggregates after each transaction. New `rowData`, and a
+  new or changed alert, only note where things stand: nothing fires for what was already true. An
+  alert then stays quiet for its quiet period (30 s by default, per row for row alerts).
+
+A fired alert shows a toast over the grid's bottom right corner (info 5 s, warning 8 s, critical until
+dismissed) with Show row and Snooze 10 min, may flash its row, goes to the log in the Alerts panel
+(the latest 500), and calls `onAlert`. Sound and desktop notifications are the app's to add there.
+
+`AlertWatcher` checks row alerts for at most `ALERT_BUDGET_MS` (2 ms) a frame and leaves the rest
+of a batch for the next frame, so a burst never blocks the page. With 20 row alerts on a 50,000-row
+book, a 500-row transaction checks 25–35 rows in the first 2 ms and the rest over the next 8–9 frames (about 2 ms each)
+(`test/alerts.test.ts` logs the numbers). The runtime keeps the last change of each column an
+expression reads, for PREV, CHANGE, PCT_CHANGE and UPDATED_WITHIN, and which rows were edited, for
+IS_EDITED.
+
 ### How column settings reach the grid
 
 Only through grid options. `ColumnSync` turns the layout into each column's definition:
 `headerName`, `headerTooltip`, `headerComponentParams` (the header template), `headerStyle`,
-`headerClass`, `cellStyle`, `cellClassRules`, `cellRenderer` and `valueFormatter`. The grid is
+`headerClass`, `cellStyle`, `cellClassRules`, `cellRenderer`, `valueFormatter`, `editable`,
+`cellEditor` and `cellEditorParams`. The grid is
 created with them in `columnDefs`; after that, `bindColumns` applies a layout change with one
 `setGridOption('columnDefs', …)` and refreshes the changed columns. Each column's own values are
 kept and put back when a setting is cleared, and definitions the app sets later get the layout's

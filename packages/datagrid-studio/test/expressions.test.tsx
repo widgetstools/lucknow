@@ -3,7 +3,7 @@ import { compileExpr, LayoutController, type ExprColumn } from '@widgetstools/gr
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { ColumnInspector, type StudioExpressions, type StudioRequest } from '../src';
+import { ColumnInspector, type AlertNotice, type StudioAlerts, type StudioExpressions, type StudioRequest } from '../src';
 
 afterEach(cleanup);
 
@@ -34,7 +34,13 @@ function fakeExpressions(controller: LayoutController): StudioExpressions & { ro
       if (!this.rows) throw new Error('called without this');
       return check(src);
     },
-    status: (kind, id) => (kind === 'rule' ? check(controller.layout.rules!.find((r) => r.id === id)!.when) : check(controller.layout.calculated![id]!.expression)),
+    status: (kind, id) => {
+      if (kind === 'rule') return check(controller.layout.rules!.find((r) => r.id === id)!.when);
+      if (kind === 'calc') return check(controller.layout.calculated![id]!.expression);
+      const alert = controller.layout.alerts!.find((a) => a.id === id)!;
+      const r = check(alert.when);
+      return alert.scope === 'book' && r.ok && r.expr.columns.length ? { ok: false, issues: [{ from: 0, to: 1, message: 'A book alert reads totals' }] } : r;
+    },
     count: (src) => {
       const r = check(src);
       return { matches: r.ok ? ROWS.filter((row) => r.expr.run(row) === true).length : 0, rows: ROWS.length };
@@ -46,8 +52,37 @@ function fakeExpressions(controller: LayoutController): StudioExpressions & { ro
   };
 }
 
+/** A stand-in for the grid's alert center: a log, and a test that logs what it shows. */
+function fakeAlerts(controller: LayoutController): StudioAlerts & { tested: string[] } {
+  const listeners = new Set<(n: AlertNotice | null) => void>();
+  const center = {
+    log: [] as AlertNotice[],
+    subscribe(fn: (n: AlertNotice | null) => void) {
+      listeners.add(fn);
+      return () => void listeners.delete(fn);
+    },
+    clear() {
+      center.log = [];
+      listeners.forEach((fn) => fn(null));
+    },
+  };
+  return {
+    center,
+    tested: [],
+    test(id) {
+      const a = controller.layout.alerts!.find((x) => x.id === id)!;
+      const n: AlertNotice = { id: center.log.length + 1, alertId: null, name: `${a.name} (test)`, severity: a.severity, message: a.message, at: 0 };
+      center.log = [n, ...center.log];
+      listeners.forEach((fn) => fn(n));
+      this.tested.push(id);
+      return true;
+    },
+  };
+}
+
 function setup(request: StudioRequest) {
   const controller = new LayoutController();
+  const alerts = fakeAlerts(controller);
   let colId = 'notional';
   const props = () => ({
     controller,
@@ -57,9 +92,10 @@ function setup(request: StudioRequest) {
     onClose: () => {},
     request,
     expressions: fakeExpressions(controller),
+    alerts,
   });
   const { rerender } = render(<ColumnInspector {...props()} />);
-  return { controller, colId: () => colId };
+  return { controller, alerts, colId: () => colId };
 }
 
 /** Types into the CodeMirror editor named `label`, replacing its text. */
@@ -133,5 +169,91 @@ describe('Calculated columns', () => {
     expect(controller.layout.calculated).toEqual({ 'calc-1': { name: 'Signed', expression: 'IF([Side] = "SELL", -1, 1) * [Notional]', after: 'side' } });
     // Then the column editor shows it.
     expect(colId()).toBe('calc-1');
+  });
+});
+
+describe('Editing', () => {
+  it('sets who can edit, the editor and its limits, and checks on a new value', () => {
+    const { controller } = setup({});
+    const editing = () => controller.layout.columns.notional?.editing;
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Editing' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Editing' }));
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Never' }));
+    expect(editing()).toEqual({ editable: false });
+    fireEvent.click(screen.getByRole('radio', { name: 'When…' }));
+    typeExpr('Rows that can be edited', '[Side] = "SELL"');
+    expect(screen.getByRole('status').textContent).toContain('2 of 3 rows can be edited now');
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(editing()).toEqual({ editable: '[Side] = "SELL"' });
+
+    // The editor type is a Radix select, which jsdom can't open: set it as the menu would.
+    expect(screen.getByRole('combobox', { name: 'Editor type' })).toBeTruthy();
+    act(() => void controller.apply({ op: 'editing.setEditor', columns: ['notional'], editor: { type: 'number' } }));
+    const min = screen.getByRole('textbox', { name: 'Lowest value' });
+    fireEvent.change(min, { target: { value: '0' } });
+    fireEvent.blur(min);
+    expect(editing()!.editor).toEqual({ type: 'number', min: 0 });
+    // A lowest value above the highest isn't applied.
+    const max = screen.getByRole('textbox', { name: 'Highest value' });
+    fireEvent.change(max, { target: { value: '-5' } });
+    fireEvent.blur(max);
+    expect(editing()!.editor).toEqual({ type: 'number', min: 0 });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add check' }));
+    expect(editing()!.checks).toEqual([{ id: 'check-1', when: '[Notional] < 0', action: 'block', message: 'Notional can’t be negative' }]);
+    fireEvent.click(screen.getByRole('radio', { name: 'Warn' }));
+    expect(editing()!.checks![0]!.action).toBe('warn');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove check' }));
+    expect(editing()!.checks).toBeUndefined();
+  });
+});
+
+describe('Alerts', () => {
+  it('adds an alert, sets when it fires and what it says, tests it, and shows the log', () => {
+    const { controller, alerts } = setup({ section: 'alerts' });
+    expect(screen.getByText('Add an alert to edit it here.')).toBeTruthy();
+    fireEvent.click(screen.getAllByRole('button', { name: 'New alert' })[0]!);
+    const alert = () => controller.layout.alerts![0]!;
+    expect(alert()).toMatchObject({ id: 'alert-1', scope: 'row', when: 'FALSE', severity: 'warning' });
+
+    typeExpr('Condition', '[Notional] > 1000');
+    expect(screen.getByRole('status').textContent).toContain('matches 2 of 3 rows');
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(alert().when).toBe('[Notional] > 1000');
+
+    const message = screen.getByRole('textbox', { name: 'Message' });
+    fireEvent.change(message, { target: { value: '{Symbol} is large' } });
+    fireEvent.blur(message);
+    fireEvent.click(screen.getByRole('radio', { name: 'Critical' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Flash the row' }));
+    const quiet = screen.getByRole('textbox', { name: 'Quiet period in seconds' });
+    fireEvent.change(quiet, { target: { value: '5' } });
+    fireEvent.blur(quiet);
+    expect(alert()).toMatchObject({ message: '{Symbol} is large', severity: 'critical', flash: true, quietMs: 5000 });
+
+    // A book alert reads totals, not a row.
+    fireEvent.click(screen.getByRole('radio', { name: 'Whole book' }));
+    expect(screen.getByText(/saved condition doesn’t run/)).toBeTruthy();
+    typeExpr('Condition', '[Notional] > 1');
+    expect(screen.getByRole('status').textContent).toMatch(/reads totals, not a row/);
+    expect((screen.getByRole('button', { name: 'Apply' }) as HTMLButtonElement).disabled).toBe(true);
+    typeExpr('Condition', 'TRUE');
+    expect(screen.getByRole('status').textContent).toContain('true now');
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Test now' }));
+    expect(alerts.tested).toEqual(['alert-1']);
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Log (1)' }));
+    const log = screen.getByRole('list', { name: 'Alert log' });
+    expect(within(log).getByText('{Symbol} is large')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear log' }));
+    expect(screen.queryByRole('list', { name: 'Alert log' })).toBeNull();
+
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Alerts' }));
+    fireEvent.click(within(screen.getByRole('list', { name: 'Alerts' })).getByRole('switch', { name: 'Alert 1 on' }));
+    expect(alert().off).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete alert' }));
+    expect(controller.layout.alerts).toBeUndefined();
   });
 });

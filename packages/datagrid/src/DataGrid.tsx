@@ -7,7 +7,9 @@ import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState
 import { DataGridContext, type DataGridContextValue } from './context';
 import { groupOf, parseSeed, type LayoutController, type Seed } from '@widgetstools/grid-config';
 
+import { AlertCenter, AlertWatcher } from './alerts';
 import { bindColumns, ColumnSync, ownColumnName } from './columns';
+import { EditingDefs } from './editing';
 import { ExpressionRuntime } from './expressions';
 import { FormatStore } from './format';
 import { canGroup, GROUP_ID_PREFIX, groupColumns, selectedColumns } from './groups';
@@ -19,6 +21,7 @@ import { FormatToolbar } from './toolbars/FormatToolbar';
 import { MainToolbar } from './toolbars/MainToolbar';
 import { QuickFilterToolbar } from './toolbars/QuickFilterToolbar';
 import { cx, Toolbar } from './toolbars/Toolbar';
+import { Toasts } from './Toasts';
 import { ToolbarSwitcher } from './toolbars/ToolbarSwitcher';
 import type { ColumnInspectorProps, DataGridProps, StudioRequest, ToolbarId, ToolbarVisibility } from './types';
 
@@ -32,6 +35,8 @@ function withDefaults<TData>(options: GridOptions<TData>): GridOptions<TData> {
     // Cell ranges choose the columns the format toolbar formats.
     cellSelection: true,
     undoRedoCellEditing: true,
+    // A value a check refuses keeps its editor open, with the message.
+    invalidEditValueMode: 'block',
     sideBar: { toolPanels: ['columns', 'filters'], hiddenByDefault: true },
     ...options,
     defaultColDef: { filter: true, ...options.defaultColDef },
@@ -81,7 +86,16 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
 
   // Grid Studio: the column inspector, loaded the first time it opens.
   const [expressions] = useState(() => new ExpressionRuntime(() => formats.layout.layout));
-  const [sync] = useState(() => new ColumnSync((id) => formats.layout.layout.columns[id], formats, () => formats.layout.layout.groups, expressions));
+  // Alerts and edit warnings: the toasts, the app's onAlert and the studio's log all hear them.
+  const [alerts] = useState(() => new AlertCenter());
+  const [editing] = useState(
+    () =>
+      new EditingDefs(expressions, (w) =>
+        alerts.emit({ alertId: null, name: `${formats.layout.columnName?.(w.colId) ?? w.colId} check`, severity: 'warning', message: w.messages.join(' '), rowId: expressions.rowId(w.row as never) }),
+      ),
+  );
+  const [sync] = useState(() => new ColumnSync((id) => formats.layout.layout.columns[id], formats, () => formats.layout.layout.groups, expressions, editing));
+  const [watcher, setWatcher] = useState<AlertWatcher<TData> | null>(null);
   const [Inspector] = useState(() => {
     const load = props.studio;
     return load ? lazy(() => load().then((m) => ({ default: m.ColumnInspector }))) : null;
@@ -128,17 +142,27 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
     };
     const unbindColumns = bindColumns(created, formats, sync);
     const detachExpressions = expressions.attach(created, el, formats.subscribe);
+    const alertWatcher = new AlertWatcher<TData>(expressions, created, alerts);
+    const unhearAlerts = alerts.subscribe((n) => n && propsRef.current.onAlert?.(n));
+    const onCommitted = (e: { colDef: { colId?: string; field?: string }; column: { getColId(): string }; data: unknown; source?: string }) =>
+      e.source === 'edit' && editing.committed(e.column.getColId(), e.data);
+    created.addEventListener('cellValueChanged', onCommitted as never);
     const detachLayouts = layouts?.attach(created);
     setApi(created);
+    setWatcher(alertWatcher);
     p.onGridReady?.(created);
     return () => {
       detachLayouts?.();
+      unhearAlerts();
+      alertWatcher.destroy();
+      setWatcher(null);
+      if (!created.isDestroyed()) created.removeEventListener('cellValueChanged', onCommitted as never);
       detachExpressions();
       unbindColumns();
       setApi(null);
       created.destroy();
     };
-  }, [formats, layouts, seed, sync, expressions]);
+  }, [formats, layouts, seed, sync, expressions, alerts, editing]);
 
   // Opens the inspector on a column: the one asked for, else the focused cell's, else the first.
   // The request opens a group or the column list; without one it shows the column.
@@ -251,6 +275,7 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
           <div className="wt-dg-body">
             <div ref={gridRef} className="wt-dg-grid" />
           </div>
+          {api && <Toasts center={alerts} api={api} />}
           {Inspector && api && inspecting && (
             <Suspense fallback={<div className="wt-dg-inspector-loading" aria-busy="true" aria-label="Loading column settings" />}>
               <Inspector
@@ -259,6 +284,7 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
                 colId={inspecting}
                 request={request}
                 expressions={expressions}
+                alerts={watcher ? { center: alerts, test: (id) => watcher.test(id) } : undefined}
                 onColumnChange={setInspecting}
                 onColumnState={(colId, patch) => api.applyColumnState({ state: [{ colId, ...patch }] })}
                 onClose={() => {
@@ -287,6 +313,7 @@ const READ_ONCE = new Set<keyof DataGridProps>([
   'seed',
   'layoutStorage',
   'studio',
+  'onAlert',
 ]);
 
 type MenuItems<TData> = ReturnType<GetMainMenuItems<TData>>;
@@ -337,6 +364,7 @@ function withStudioItems<TData>(
       if (layout.layout.calculated?.[colId]) added.push({ name: 'Edit formula…', action: () => open(colId, { section: 'calculated', item: colId }) });
       added.push({ name: 'Add calculated column…', action: () => open(colId, { section: 'calculated', after: colId }) });
       added.push({ name: 'Rules…', action: () => open(colId, { section: 'rules' }) });
+      added.push({ name: 'Alerts…', action: () => open(colId, { section: 'alerts' }) });
     }
     return added.length ? [...items, 'separator', ...added] : items;
   };

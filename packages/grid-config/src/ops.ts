@@ -19,7 +19,13 @@ import {
   expressionSchema,
   groupIdSchema,
   ruleSchema,
+  alertSchema,
+  editCheckSchema,
+  editorSettingsSchema,
+  type Alert,
   type CalculatedColumn,
+  type EditCheck,
+  type EditingSettings,
   type Rule,
   headerPatchSchema,
   withColumn,
@@ -38,6 +44,7 @@ export interface ExplainContext {
   groupName?: (groupId: string) => string | undefined;
   ruleName?: (ruleId: string) => string | undefined;
   calcName?: (calcId: string) => string | undefined;
+  alertName?: (alertId: string) => string | undefined;
 }
 
 /**
@@ -253,7 +260,7 @@ export const formatClearAll = defineOp(
 );
 
 /** Sets one part of a column's settings, dropping it when empty. */
-function setPart<K extends 'header' | 'cells'>(layout: Layout, colId: string, key: K, value: ColumnLayout[K] | undefined): Layout {
+function setPart<K extends 'header' | 'cells' | 'editing'>(layout: Layout, colId: string, key: K, value: ColumnLayout[K] | undefined): Layout {
   const current = layout.columns[colId];
   const next = value && Object.values(value).some((v) => v !== undefined) ? value : undefined;
   if (sameJson(current?.[key], next)) return layout;
@@ -589,6 +596,164 @@ export const ruleToggle = defineOp(
   },
 );
 
+/* ───────────── Editing ───────────── */
+
+const editingOf = (layout: Layout, id: string): EditingSettings => layout.columns[id]?.editing ?? {};
+const setEditing = (layout: Layout, id: string, patch: Partial<Record<keyof EditingSettings, unknown>>) => {
+  const next: Record<string, unknown> = { ...editingOf(layout, id) };
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === null || v === undefined || (Array.isArray(v) && !v.length)) delete next[k];
+    else next[k] = v;
+  }
+  return setPart(layout, id, 'editing', next as EditingSettings);
+};
+
+export const editingSetEditable = defineOp(
+  'editing.setEditable',
+  { columns, editable: z.union([z.boolean(), expressionSchema]).nullable() },
+  {
+    apply: (layout, op) => op.columns.reduce((l, id) => setEditing(l, id, { editable: op.editable }), layout),
+    explain: (op, ctx) =>
+      `${columnList(op.columns, ctx)}: ${op.editable === null ? 'editing as the app set it' : op.editable === true ? 'always editable' : op.editable === false ? 'never editable' : `editable when ${op.editable}`}`,
+  },
+);
+
+export const editingSetEditor = defineOp(
+  'editing.setEditor',
+  { columns, editor: editorSettingsSchema.nullable() },
+  {
+    apply: (layout, op) => op.columns.reduce((l, id) => setEditing(l, id, { editor: op.editor }), layout),
+    explain: (op, ctx) => `${columnList(op.columns, ctx)}: ${op.editor ? `${op.editor.type} editor` : 'the app’s editor'}`,
+  },
+);
+
+export const editingAddCheck = defineOp(
+  'editing.addCheck',
+  { column: colIdSchema, check: editCheckSchema },
+  {
+    apply: (layout, op) => {
+      const checks = editingOf(layout, op.column).checks ?? [];
+      return checks.some((c) => c.id === op.check.id) ? layout : setEditing(layout, op.column, { checks: [...checks, op.check] });
+    },
+    explain: (op, ctx) => `${columnList([op.column], ctx)}: check “${op.check.message}” added`,
+  },
+);
+
+export const editingUpdateCheck = defineOp(
+  'editing.updateCheck',
+  {
+    column: colIdSchema,
+    id: z.string(),
+    patch: z.strictObject({ when: expressionSchema, action: z.enum(['block', 'warn']), message: z.string().trim().min(1).max(300) }).partial(),
+  },
+  {
+    apply: (layout, op) => {
+      const checks = editingOf(layout, op.column).checks ?? [];
+      const at = checks.findIndex((c) => c.id === op.id);
+      if (at < 0) return layout;
+      const next: EditCheck = { ...checks[at]!, ...Object.fromEntries(Object.entries(op.patch).filter(([, v]) => v !== undefined)) };
+      return sameJson(next, checks[at]) ? layout : setEditing(layout, op.column, { checks: checks.map((c, i) => (i === at ? next : c)) });
+    },
+    explain: (op, ctx) => `${columnList([op.column], ctx)}: check changed`,
+  },
+);
+
+export const editingRemoveCheck = defineOp(
+  'editing.removeCheck',
+  { column: colIdSchema, id: z.string() },
+  {
+    apply: (layout, op) => {
+      const checks = editingOf(layout, op.column).checks ?? [];
+      return checks.some((c) => c.id === op.id) ? setEditing(layout, op.column, { checks: checks.filter((c) => c.id !== op.id) }) : layout;
+    },
+    explain: (op, ctx) => `${columnList([op.column], ctx)}: check removed`,
+  },
+);
+
+/* ───────────── Alerts ───────────── */
+
+function withAlerts(layout: Layout, alerts: readonly Alert[]): Layout {
+  const { alerts: _a, ...rest } = layout;
+  return alerts.length ? { ...rest, alerts } : rest;
+}
+const alertWords = (id: string, ctx: ExplainContext) => `alert “${ctx.alertName?.(id) ?? id}”`;
+
+export const alertAdd = defineOp(
+  'alert.add',
+  { alert: alertSchema },
+  {
+    apply: (layout, op) => (layout.alerts?.some((a) => a.id === op.alert.id) ? layout : withAlerts(layout, [...(layout.alerts ?? []), op.alert])),
+    explain: (op) => `alert “${op.alert.name}” added`,
+  },
+);
+
+export const alertUpdate = defineOp(
+  'alert.update',
+  {
+    id: group,
+    patch: z
+      .strictObject({
+        name: label,
+        scope: z.enum(['row', 'book']),
+        when: expressionSchema,
+        severity: z.enum(['info', 'warning', 'critical']),
+        message: z.string().trim().min(1).max(500),
+        flash: z.boolean(),
+        quietMs: z.number().int().min(0).max(86_400_000).nullable(),
+      })
+      .partial(),
+  },
+  {
+    apply: (layout, op) => {
+      const alert = layout.alerts?.find((a) => a.id === op.id);
+      if (!alert) return layout;
+      const next: Record<string, unknown> = { ...alert };
+      for (const [k, v] of Object.entries(op.patch)) {
+        if (v === undefined) continue;
+        if (v === null || v === false) delete next[k];
+        else next[k] = v;
+      }
+      return sameJson(alert, next) ? layout : withAlerts(layout, layout.alerts!.map((a) => (a.id === op.id ? (next as unknown as Alert) : a)));
+    },
+    explain: (op, ctx) => {
+      const p = op.patch;
+      const parts = [
+        p.name && `renamed “${p.name}”`,
+        p.scope && (p.scope === 'row' ? 'checks each row' : 'checks the whole book'),
+        p.when && 'new condition',
+        p.severity,
+        p.message && 'new message',
+        p.flash !== undefined && (p.flash ? 'flashes the row' : 'no flash'),
+        p.quietMs !== undefined && `quiet for ${Math.round((p.quietMs ?? 30_000) / 1000)} s`,
+      ].filter(Boolean);
+      return `${alertWords(op.id, ctx)}: ${parts.join(', ')}`;
+    },
+  },
+);
+
+export const alertRemove = defineOp(
+  'alert.remove',
+  { id: group },
+  {
+    apply: (layout, op) => (layout.alerts?.some((a) => a.id === op.id) ? withAlerts(layout, layout.alerts.filter((a) => a.id !== op.id)) : layout),
+    explain: (op, ctx) => `${alertWords(op.id, ctx)} deleted`,
+  },
+);
+
+export const alertToggle = defineOp(
+  'alert.toggle',
+  { id: group, on: z.boolean() },
+  {
+    apply: (layout, op) => {
+      const alert = layout.alerts?.find((a) => a.id === op.id);
+      if (!alert || !alert.off === op.on) return layout;
+      const { off: _o, ...rest } = alert;
+      return withAlerts(layout, layout.alerts!.map((a) => (a.id === op.id ? (op.on ? rest : { ...rest, off: true as const }) : a)));
+    },
+    explain: (op, ctx) => `${alertWords(op.id, ctx)} switched ${op.on ? 'on' : 'off'}`,
+  },
+);
+
 /** Every operation the layout understands. */
 export const OPERATIONS = [
   formatUpdate,
@@ -613,6 +778,15 @@ export const OPERATIONS = [
   ruleRemove,
   ruleReorder,
   ruleToggle,
+  editingSetEditable,
+  editingSetEditor,
+  editingAddCheck,
+  editingUpdateCheck,
+  editingRemoveCheck,
+  alertAdd,
+  alertUpdate,
+  alertRemove,
+  alertToggle,
   groupSetKeepTogether,
   groupRemove,
 ] as const;

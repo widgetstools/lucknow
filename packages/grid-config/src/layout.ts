@@ -54,11 +54,69 @@ export interface CellSettings {
   parts?: CellPart[];
 }
 
-/** Everything a layout says about one column. Later phases add editing and more. */
+/** The editor a cell opens with. Number, date and select take their limits or choices. */
+export type EditorType = 'text' | 'number' | 'date' | 'select' | 'checkbox';
+export const EDITOR_TYPES: readonly EditorType[] = ['text', 'number', 'date', 'select', 'checkbox'];
+
+export interface EditorSettings {
+  type: EditorType;
+  /** Number: the lowest and highest value, and the step of the arrow keys. */
+  min?: number;
+  max?: number;
+  step?: number;
+  /** Select: the choices. */
+  values?: string[];
+  /** Text: the most characters. */
+  maxLength?: number;
+}
+
+/**
+ * A check on a new value: `when` describes a bad value, reading the column as it would be after
+ * the edit ([Price] <= 0). Block keeps the editor open with the message; warn lets it through and
+ * says so.
+ */
+export interface EditCheck {
+  id: string;
+  when: string;
+  action: 'block' | 'warn';
+  message: string;
+}
+
+export interface EditingSettings {
+  /** Who can edit: false never, true always, or an expression for the rows that can be. */
+  editable?: boolean | string;
+  editor?: EditorSettings;
+  checks?: EditCheck[];
+}
+
+/** Everything a layout says about one column. */
 export interface ColumnLayout {
   format?: ColumnFormat;
   header?: HeaderSettings;
   cells?: CellSettings;
+  editing?: EditingSettings;
+}
+
+export type AlertSeverity = 'info' | 'warning' | 'critical';
+
+/**
+ * Something to watch. A row alert checks the rows each batch changed and fires for a row when its
+ * condition turns true; a book alert checks aggregates after each batch and fires when it turns
+ * true. Then it shows a toast with the message (`{Symbol}` and `{PCT_CHANGE([Price]):+0.0%}`
+ * fill in), may flash the row, and calls the app's `onAlert`. It stays quiet for `quietMs` after
+ * firing, per row for row alerts.
+ */
+export interface Alert {
+  id: string;
+  name: string;
+  scope: 'row' | 'book';
+  when: string;
+  severity: AlertSeverity;
+  message: string;
+  flash?: true;
+  /** Default 30 s. */
+  quietMs?: number;
+  off?: true;
 }
 
 /**
@@ -133,6 +191,8 @@ export interface Layout {
   calculated?: Readonly<Record<string, CalculatedColumn>>;
   /** Conditional styles, in the order they are checked. */
   rules?: readonly Rule[];
+  /** Row and book alerts. */
+  alerts?: readonly Alert[];
   /** Column arrangement, sort, filters and grouping, captured when the layout is saved. */
   state?: LayoutGridState;
 }
@@ -161,11 +221,6 @@ export const cellPartsSchema = z
   .max(4)
   .refine((p) => p.includes('value') && new Set(p).size === p.length, 'Parts must include the value, each once');
 
-export const columnLayoutSchema: z.ZodType<ColumnLayout> = z.strictObject({
-  format: columnFormatSchema.optional(),
-  header: headerSettingsSchema.optional(),
-  cells: z.strictObject({ parts: cellPartsSchema.optional() }).optional(),
-});
 
 export const groupIdSchema = z.string().regex(/^[\w-]{1,64}$/, 'Letters, digits, - and _ only');
 const groupColumnsSchema = z.array(colIdSchema).min(1).max(1000).refine((c) => new Set(c).size === c.length, 'Each column once');
@@ -200,6 +255,53 @@ export const expressionSchema = z
     }
   });
 
+export const editorSettingsSchema: z.ZodType<EditorSettings> = z
+  .strictObject({
+    type: z.enum(['text', 'number', 'date', 'select', 'checkbox']),
+    min: z.number().finite().optional(),
+    max: z.number().finite().optional(),
+    step: z.number().positive().finite().optional(),
+    values: z.array(z.string().max(200)).min(1).max(500).optional(),
+    maxLength: z.number().int().min(1).max(100_000).optional(),
+  })
+  .refine((e) => e.min === undefined || e.max === undefined || e.min <= e.max, 'The lowest value is above the highest');
+
+export const editCheckSchema: z.ZodType<EditCheck> = z.strictObject({
+  id: z.string().regex(/^[\w-]{1,64}$/),
+  when: expressionSchema,
+  action: z.enum(['block', 'warn']),
+  message: z.string().trim().min(1).max(300),
+});
+
+export const editingSettingsSchema: z.ZodType<EditingSettings> = z.strictObject({
+  editable: z.union([z.boolean(), expressionSchema]).optional(),
+  editor: editorSettingsSchema.optional(),
+  checks: z
+    .array(editCheckSchema)
+    .max(50)
+    .refine((c) => new Set(c.map((x) => x.id)).size === c.length, 'Each check id once')
+    .optional(),
+});
+
+export const columnLayoutSchema: z.ZodType<ColumnLayout> = z.strictObject({
+  format: columnFormatSchema.optional(),
+  header: headerSettingsSchema.optional(),
+  cells: z.strictObject({ parts: cellPartsSchema.optional() }).optional(),
+  editing: editingSettingsSchema.optional(),
+});
+
+export const alertSchema: z.ZodType<Alert> = z.strictObject({
+  id: z.string().regex(/^[\w-]{1,64}$/),
+  name: z.string().trim().min(1).max(100),
+  scope: z.enum(['row', 'book']),
+  when: expressionSchema,
+  severity: z.enum(['info', 'warning', 'critical']),
+  message: z.string().trim().min(1).max(500),
+  flash: z.literal(true).optional(),
+  quietMs: z.number().int().min(0).max(86_400_000).optional(),
+  off: z.literal(true).optional(),
+});
+
 export const calculatedColumnSchema: z.ZodType<CalculatedColumn> = z.strictObject({
   name: z.string().trim().min(1).max(100),
   expression: expressionSchema,
@@ -226,6 +328,11 @@ export const layoutSchema: z.ZodType<Layout> = z.strictObject({
     .array(ruleSchema)
     .max(500)
     .refine((r) => new Set(r.map((x) => x.id)).size === r.length, 'Each rule id once')
+    .optional(),
+  alerts: z
+    .array(alertSchema)
+    .max(200)
+    .refine((a) => new Set(a.map((x) => x.id)).size === a.length, 'Each alert id once')
     .optional(),
   state: z
     .strictObject(Object.fromEntries(LAYOUT_STATE_KEYS.map((k) => [k, z.json().optional()])) as Record<LayoutStateKey, z.ZodOptional<z.ZodJSONSchema>>)

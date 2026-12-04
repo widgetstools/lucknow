@@ -19,6 +19,7 @@ import {
 } from '@widgetstools/grid-config';
 import {
   ArrowLeft,
+  Bell,
   Braces,
   Clock,
   Paintbrush,
@@ -41,9 +42,11 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
+import { AlertEditor, AlertList } from './AlertsPanel';
 import { CalculatedEditor } from './CalculatedEditor';
 import { ColumnTree } from './ColumnTree';
 import { TextRow, TextSections } from './composites/editor-fields';
+import { EditingTab } from './EditingTab';
 import { FieldRow, Section } from './composites/field-row';
 import { OrderedList } from './composites/ordered-list';
 import { Stepper } from './composites/stepper';
@@ -51,7 +54,7 @@ import { EditorFooter, EditorHeader, StudioShell } from './composites/studio-she
 import { GroupEditor } from './GroupEditor';
 import { columnChanges, type ColumnChange } from './lib/changes';
 import { RuleEditor, RuleList } from './RulesPanel';
-import type { ColumnStatePatch, InspectorColumn, StudioExpressions, StudioRequest } from './types';
+import type { ColumnStatePatch, InspectorColumn, StudioAlerts, StudioExpressions, StudioRequest } from './types';
 import { Button } from './ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
@@ -78,12 +81,18 @@ export interface ColumnInspectorProps {
   request?: StudioRequest;
   /** Checks and previews expressions; without it there are no rules or calculated columns. */
   expressions?: StudioExpressions;
+  /** The grid's alerts: the log, and testing one. Without it there is no Alerts panel. */
+  alerts?: StudioAlerts;
 }
 
-/** Rules, or a calculated column (an id, or null for a new one placed after `after`). */
-type Place = { kind: 'rules'; id: string | null } | { kind: 'calculated'; id: string | null; after?: string } | null;
-const sectionOf = (r: StudioRequest | undefined): Place =>
-  r?.section === 'rules' ? { kind: 'rules', id: r.item ?? null } : r?.section === 'calculated' ? { kind: 'calculated', id: r.item ?? null, after: r.after } : null;
+/** Rules, alerts, or a calculated column (an id, or null for a new one placed after `after`). */
+type Place = { kind: 'rules' | 'alerts'; id: string | null } | { kind: 'calculated'; id: string | null; after?: string } | null;
+const sectionOf = (r: StudioRequest | undefined, alerts: boolean): Place =>
+  r?.section === 'rules' || (r?.section === 'alerts' && alerts)
+    ? { kind: r.section, id: r.item ?? null }
+    : r?.section === 'calculated'
+      ? { kind: 'calculated', id: r.item ?? null, after: r.after }
+      : null;
 
 const HEADER_PART_LABELS: Record<HeaderPart, string> = {
   label: 'Label and icon',
@@ -112,7 +121,7 @@ const ICONS: Record<HeaderIcon, { label: string; Icon: LucideIcon }> = {
 const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 const NONE = 'none';
 
-type View = 'cells' | 'header' | 'json';
+type View = 'cells' | 'header' | 'editing' | 'json';
 
 /**
  * Grid Studio for columns: a sheet over the right edge of the grid. The editor shows one column
@@ -121,17 +130,17 @@ type View = 'cells' | 'header' | 'json';
  * columns. Every control is one layout operation, applied at once, so ⌘Z undoes it and Save in the
  * layout menu keeps it; showing, pinning and sizing are grid state, saved with the layout too.
  */
-export function ColumnInspector({ controller, columns, colId, onColumnChange, onClose, onColumnState, request, expressions }: ColumnInspectorProps) {
+export function ColumnInspector({ controller, columns, colId, onColumnChange, onClose, onColumnState, request, expressions, alerts }: ColumnInspectorProps) {
   useSyncExternalStore(controller.subscribe, () => controller.version);
   const [listOpen, setListOpen] = useState(!!request?.list);
   const [groupId, setGroupId] = useState<string | null>(request?.group ?? null);
-  const [section, setSection] = useState<Place>(() => (expressions ? sectionOf(request) : null));
+  const [section, setSection] = useState<Place>(() => (expressions ? sectionOf(request, !!alerts) : null));
   // A later request while open: show what it asks for.
   useEffect(() => {
     if (!request) return;
     if (request.list) setListOpen(true);
     setGroupId(request.group ?? null);
-    setSection(expressions ? sectionOf(request) : null);
+    setSection(expressions ? sectionOf(request, !!alerts) : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request]);
   const editingGroup = groupId != null && !!controller.layout.groups?.[groupId];
@@ -161,14 +170,23 @@ export function ColumnInspector({ controller, columns, colId, onColumnChange, on
   if (section && expressions) {
     const rules = controller.layout.rules ?? [];
     const rule = section.kind === 'rules' ? (rules.find((r) => r.id === section.id) ?? rules[0]) : undefined;
+    const alertList = controller.layout.alerts ?? [];
+    const alert = section.kind === 'alerts' ? (alertList.find((a) => a.id === section.id) ?? alertList[0]) : undefined;
+    const title = { rules: 'Rules', alerts: 'Alerts', calculated: section.id ? 'Edit calculated column' : 'Add calculated column' }[section.kind];
     return (
       <TooltipProvider delayDuration={400}>
         <StudioShell
-          label={section.kind === 'rules' ? 'Rules' : section.id ? 'Edit calculated column' : 'Add calculated column'}
+          label={title}
           description={`Changes apply to the grid as you make them. Undo with ${MAC ? '⌘Z' : 'Ctrl+Z'}.`}
           onClose={onClose}
           onKeyDown={onKeyDown}
-          list={section.kind === 'rules' && <RuleList controller={controller} expressions={expressions} selected={rule?.id ?? null} onSelect={(id) => setSection({ kind: 'rules', id })} />}
+          list={
+            section.kind === 'rules' ? (
+              <RuleList controller={controller} expressions={expressions} selected={rule?.id ?? null} onSelect={(id) => setSection({ kind: 'rules', id })} />
+            ) : (
+              section.kind === 'alerts' && alerts && <AlertList controller={controller} alerts={alerts} selected={alert?.id ?? null} onSelect={(id) => setSection({ kind: 'alerts', id })} />
+            )
+          }
         >
           {section.kind === 'calculated' ? (
             <CalculatedEditor
@@ -182,6 +200,12 @@ export function ColumnInspector({ controller, columns, colId, onColumnChange, on
               onBack={toColumns}
               onClose={onClose}
             />
+          ) : section.kind === 'alerts' ? (
+            alert && alerts ? (
+              <AlertEditor key={alert.id} controller={controller} alert={alert} expressions={expressions} alerts={alerts} onBack={toColumns} onClose={onClose} />
+            ) : (
+              <div className="flex flex-1 items-center justify-center p-6 text-xs text-muted-foreground">Add an alert to edit it here.</div>
+            )
           ) : rule ? (
             <RuleEditor key={rule.id} controller={controller} rule={rule} columns={columns} expressions={expressions} onBack={toColumns} onClose={onClose} />
           ) : (
@@ -220,7 +244,7 @@ export function ColumnInspector({ controller, columns, colId, onColumnChange, on
         {editingGroup ? (
           <GroupEditor controller={controller} groupId={groupId!} columns={columns} onSelectColumn={selectColumn} onClose={onClose} />
         ) : (
-          <ColumnEditor controller={controller} columns={columns} column={column} onColumnChange={selectColumn} onClose={onClose} listToggle={listToggle} onSection={expressions && setSection} />
+          <ColumnEditor controller={controller} columns={columns} column={column} onColumnChange={selectColumn} onClose={onClose} listToggle={listToggle} expressions={expressions} alerts={!!alerts} onSection={expressions && setSection} />
         )}
       </StudioShell>
     </TooltipProvider>
@@ -234,6 +258,8 @@ function ColumnEditor({
   onColumnChange,
   onClose,
   listToggle,
+  expressions,
+  alerts,
   onSection,
 }: {
   controller: LayoutController;
@@ -242,6 +268,8 @@ function ColumnEditor({
   onColumnChange: (colId: string) => void;
   onClose: () => void;
   listToggle: React.ReactNode;
+  expressions?: StudioExpressions;
+  alerts?: boolean;
   onSection?: (s: Place) => void;
 }) {
   const colId = column.id;
@@ -309,6 +337,11 @@ function ColumnEditor({
                 <DropdownMenuItem onSelect={() => onSection({ kind: 'rules', id: null })}>
                   <Paintbrush /> Rules…
                 </DropdownMenuItem>
+                {alerts && (
+                  <DropdownMenuItem onSelect={() => onSection({ kind: 'alerts', id: null })}>
+                    <Bell /> Alerts…
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuSeparator />
               </>
             )}
@@ -337,6 +370,7 @@ function ColumnEditor({
               <TabsList aria-label="Part of the column">
                 <TabsTrigger value="cells">Cells</TabsTrigger>
                 <TabsTrigger value="header">Header</TabsTrigger>
+                {expressions && <TabsTrigger value="editing">Editing</TabsTrigger>}
               </TabsList>
             </div>
 
@@ -403,6 +437,12 @@ function ColumnEditor({
                 />
               </Section>
             </TabsContent>
+
+            {expressions && (
+              <TabsContent value="editing">
+                <EditingTab key={colId} controller={controller} column={column} expressions={expressions} />
+              </TabsContent>
+            )}
           </Tabs>
         )}
       </div>
@@ -554,7 +594,7 @@ function PresetsMenu({ disabled, onPick }: { disabled: boolean; onPick: (f: Colu
   );
 }
 
-const AREAS: ColumnChange['area'][] = ['Numbers', 'Cells', 'Header'];
+const AREAS: ColumnChange['area'][] = ['Numbers', 'Cells', 'Header', 'Editing'];
 
 /** How many properties differ from the saved layout, with the list on click. */
 function ChangesButton({ changes }: { changes: readonly ColumnChange[] }) {

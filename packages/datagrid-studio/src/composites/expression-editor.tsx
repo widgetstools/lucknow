@@ -9,7 +9,7 @@ import { useEffect, useRef } from 'react';
 import { cn } from '../lib/utils';
 
 /** What the editor needs to check an expression: the grid's own compiler, so they never disagree. */
-export type ExprCheck = { ok: true; expr: { type: ExprType } } | { ok: false; issues: ExprIssue[] };
+export type ExprCheck = { ok: true; expr: { type: ExprType; columns?: readonly string[] } } | { ok: false; issues: ExprIssue[] };
 
 const KEYWORDS = new Set(['AND', 'OR', 'NOT', 'IN', 'BETWEEN', 'LIKE', 'TRUE', 'FALSE', 'BOOK', 'VISIBLE']);
 

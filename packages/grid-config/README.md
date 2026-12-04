@@ -18,6 +18,15 @@ Grid Studio's layout model, with no React and no DOM:
   `calc.update`, `calc.remove`. Rules (`rules`, checked top to bottom): `rule.add`, `rule.update`
   (name, target cells/row/header, columns, condition, style, stop), `rule.remove`, `rule.reorder`,
   `rule.toggle`.
+  Editing (`editing` in a column): `editing.setEditable` (never, always, or a condition for the rows
+  that can be edited), `editing.setEditor` (text with a length limit, number with lowest, highest and
+  step, date, a list of choices, checkbox), `editing.addCheck`, `editing.updateCheck`,
+  `editing.removeCheck`. A check's condition describes a bad value, read as the row would be after
+  the edit; `block` refuses it, `warn` lets it in and says so.
+  Alerts (`alerts`, at most 200): `alert.add`, `alert.update` (name, scope, condition, severity,
+  message, flash, quiet period), `alert.remove`, `alert.toggle`. A row alert fires for a row when its
+  condition turns true; a book alert reads aggregates only. Messages fill in `{Symbol}` and
+  `{PCT_CHANGE([Price]):+0.0%}`.
 - **LayoutController**: the saved layout, the working draft, and undo/redo with a label per step.
 
 ```ts
@@ -74,7 +83,8 @@ aggregates.apply({ update: changedRows }); // the keys of the aggregates that ch
 - **Functions** (`FUNCTIONS`, with family, signature and a line of help for completion): logic,
   math, text, date and time, and book aggregates: SUM, AVERAGE, COUNT, COUNTA, ROWS, MIN, MAX,
   MEDIAN, STDEV, PERCENTILE, RANK and the …IF / …IFS family, over BOOK (every row, the default) or
-  VISIBLE (rows that pass the filters).
+  VISIBLE (rows that pass the filters). Change functions read the history the grid keeps for the
+  columns expressions use: PREV, CHANGE, PCT_CHANGE and UPDATED_WITHIN, and IS_EDITED for a row.
 - **`AggregateEngine`**: keeps every aggregate up to date by delta, so a transaction costs its rows,
   not the book. SUM, COUNT, AVERAGE, STDEV and the …IF family are exact; MIN and MAX rescan only when
   the extreme leaves; MEDIAN, PERCENTILE and RANK re-sort at most every 250 ms while rows change.

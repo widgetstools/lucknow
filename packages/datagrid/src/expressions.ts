@@ -1,6 +1,7 @@
 import type { CellClassParams, ColDef, ColGroupDef, GridApi, IRowNode, RowClassParams } from 'ag-grid-community';
-import { AggregateEngine, compileExpr, ExprError, type CompiledExpr, type ExprColumn, type ExprIssue, type ExprType, type Layout, type Rule } from '@widgetstools/grid-config';
+import { AggregateEngine, compileExpr, ExprError, type Alert, type CompiledExpr, type ExprColumn, type ExprIssue, type ExprType, type Layout, type Rule } from '@widgetstools/grid-config';
 
+import { splitMessage, type MessagePart } from './alerts';
 import { cellStyleOf } from './format';
 
 type Def<TData> = ColDef<TData> | ColGroupDef<TData>;
@@ -10,6 +11,21 @@ const CALCULATED = 'wtCalculated';
 
 /** What a calculated column or rule compiled to: something to run, or the mistakes. */
 export type Compiled = { ok: true; expr: CompiledExpr } | { ok: false; issues: ExprIssue[] };
+
+/** An alert ready to check: its condition and its message, pieces of text and expressions. */
+export interface CompiledAlert {
+  alert: Alert;
+  when: Compiled;
+  message: (MessagePart & { expr?: CompiledExpr | null })[];
+}
+
+/** What changed in one batch: the rows added or updated, or everything (new row data). */
+export interface Batch<TData> {
+  rows: readonly TData[];
+  reload: boolean;
+  /** The row ids, matching `rows`. */
+  ids: readonly string[];
+}
 
 const CELL_DATA_TYPE: Record<ExprType, ColDef['cellDataType']> = { number: 'number', text: 'text', boolean: 'boolean', date: 'date', any: false };
 
@@ -34,7 +50,17 @@ export class ExpressionRuntime<TData = any> {
   private engine: AggregateEngine<TData> | null = null;
   readonly scope = `r${++nextScope}`;
   private sheet: HTMLStyleElement | null = null;
-  private seen = { calculated: undefined as Layout['calculated'], rules: undefined as Layout['rules'], columns: '' };
+  private seen = { calculated: undefined as Layout['calculated'], rules: undefined as Layout['rules'], alerts: undefined as Layout['alerts'], columns: '' };
+  private alertList: CompiledAlert[] = [];
+  private batchListeners = new Set<(b: Batch<TData>) => void>();
+  private alertListeners = new Set<() => void>();
+  /** Change history of the columns expressions read: each row's last value, the one before, and when it changed. */
+  private tracked: string[] = [];
+  private trackedAt = new Map<string, number>();
+  private last = new Map<string, unknown[]>();
+  private before = new Map<string, unknown[]>();
+  private changedAt = new Map<string, number[]>();
+  private editedRows = new Set<string>();
   private calcs = new Map<string, Compiled>();
   private rules = new Map<string, Compiled>();
   /** Per column: class name → rule predicate, the same objects until the rules change. */
@@ -49,6 +75,8 @@ export class ExpressionRuntime<TData = any> {
   private timer: ReturnType<typeof setInterval> | undefined;
   private ids = new WeakMap<object, string>();
   private nextId = 0;
+  /** Goes up whenever compiled expressions would differ: new columns, rules, calculated columns or aggregates. */
+  version = 0;
   /** Set when the rules or calculated columns were recompiled and the grid hasn't been repainted. */
   private stale = false;
 
@@ -80,33 +108,58 @@ export class ExpressionRuntime<TData = any> {
     return out;
   }
 
+  /** Per column, how to read it from a row: made once per set of grid columns. */
+  private readers = new Map<string, (row: TData) => unknown>();
+
   /** A column's value in a row: a calculated column runs, the rest read their field or getter. */
   value = (colId: string, row: TData): unknown => {
     const calc = this.calcs.get(colId);
     if (calc) return calc.ok ? calc.expr.run(row) : new ExprError('#VALUE!');
+    let read = this.readers.get(colId);
+    if (!read) {
+      read = this.reader(colId);
+      if (this.api) this.readers.set(colId, read);
+    }
+    return read(row);
+  };
+
+  private reader(colId: string): (row: TData) => unknown {
     const column = this.api?.getColumn(colId);
     const def = column?.getColDef();
-    if (def?.field) return def.field.split('.').reduce<any>((o, k) => o?.[k], row);
-    if (typeof def?.valueGetter === 'function') {
-      return def.valueGetter({
-        data: row,
-        colDef: def,
-        column: column!,
-        api: this.api!,
-        context: this.api!.getGridOption('context'),
-        node: null,
-        getValue: (id: string) => this.value(id, row),
-      } as never);
+    if (def?.field) {
+      const path = def.field.split('.');
+      return path.length === 1 ? (row) => (row as Record<string, unknown> | null)?.[path[0]!] : (row) => path.reduce<any>((o, k) => o?.[k], row);
     }
-    return (row as Record<string, unknown> | null)?.[colId];
-  };
+    // A calculated column the layout no longer has, still in the grid for a moment.
+    if (def?.context?.[CALCULATED]) return () => new ExprError('#N/A');
+    const getter = def?.valueGetter;
+    if (typeof getter === 'function') {
+      return (row) =>
+        getter({
+          data: row,
+          colDef: def!,
+          column: column!,
+          api: this.api!,
+          context: this.api!.getGridOption('context'),
+          node: null,
+          getValue: (id: string) => this.value(id, row),
+        } as never);
+    }
+    return (row) => (row as Record<string, unknown> | null)?.[colId];
+  }
 
   private env() {
     return {
       columns: this.columns(),
       value: this.value,
       aggregates: this.engine ?? undefined,
-      row: { index: (row: TData) => this.node(row)?.rowIndex ?? -1, selected: (row: TData) => !!this.node(row)?.isSelected() },
+      row: {
+        index: (row: TData) => this.node(row)?.rowIndex ?? -1,
+        selected: (row: TData) => !!this.node(row)?.isSelected(),
+        edited: (row: TData) => this.editedRows.has(this.id(row)),
+        previous: (colId: string, row: TData) => this.history(this.before, colId, row),
+        updatedAt: (colId: string, row: TData) => this.history(this.changedAt, colId, row) as number | undefined,
+      },
     };
   }
 
@@ -124,8 +177,44 @@ export class ExpressionRuntime<TData = any> {
   private compile(): boolean {
     const layout = this.layoutOf();
     const columnsKey = (this.api?.getColumns() ?? []).map((c) => c.getColId()).join('|');
-    if (layout.calculated === this.seen.calculated && layout.rules === this.seen.rules && columnsKey === this.seen.columns) return false;
-    this.seen = { calculated: layout.calculated, rules: layout.rules, columns: columnsKey };
+    const main = layout.calculated !== this.seen.calculated || layout.rules !== this.seen.rules || columnsKey !== this.seen.columns;
+    if (!main && layout.alerts === this.seen.alerts) return false;
+    if (columnsKey !== this.seen.columns) this.readers.clear();
+    this.seen = { calculated: layout.calculated, rules: layout.rules, alerts: layout.alerts, columns: columnsKey };
+    this.version++;
+    if (main) this.compileMain(layout);
+    this.compileAlerts(layout.alerts ?? []);
+    this.engine?.retain(this.allExprs().flatMap((e) => e.aggregates));
+    this.track();
+    this.timer && clearInterval(this.timer);
+    this.timer = this.allExprs().some((e) => e.volatile) ? setInterval(() => this.refresh(['*volatile']), 1000) : undefined;
+    for (const fn of this.alertListeners) fn();
+    return true;
+  }
+
+  /** Hears each recompile, so the alert watcher notes where new alerts stand before rows change. */
+  onCompile(fn: () => void): () => void {
+    this.alertListeners.add(fn);
+    return () => this.alertListeners.delete(fn);
+  }
+
+  private compileAlerts(alerts: readonly Alert[]) {
+    const names = this.columns();
+    this.alertList = alerts.map((alert) => {
+      const when = this.check(alert.when);
+      return {
+        alert,
+        when: alert.scope === 'book' && when.ok && when.expr.columns.length ? { ok: false, issues: [{ from: 0, to: alert.when.length, message: 'A book alert reads aggregates, not a row: SUM([Notional]) > 50000000' }] } : when,
+        message: splitMessage(alert.message, names).map((part) => {
+          if (!('src' in part)) return part;
+          const r = this.check(part.src);
+          return { ...part, expr: r.ok ? r.expr : null };
+        }),
+      };
+    });
+  }
+
+  private compileMain(layout: Layout) {
 
     // Calculated columns may use each other: compile in dependency order, and a cycle is an error.
     this.calcs.clear();
@@ -167,21 +256,89 @@ export class ExpressionRuntime<TData = any> {
       );
     }
     this.buildRules(layout.rules ?? []);
-    this.engine?.retain(this.allExprs().flatMap((e) => e.aggregates));
-    this.timer && clearInterval(this.timer);
-    this.timer = this.allExprs().some((e) => e.volatile) ? setInterval(() => this.refresh(['*volatile']), 1000) : undefined;
     this.stale = true;
-    return true;
   }
 
   private allExprs(): CompiledExpr[] {
-    return [...this.calcs.values(), ...this.rules.values()].flatMap((c) => (c.ok ? [c.expr] : []));
+    const alerts = this.alertList.flatMap((a) => [a.when, ...a.message.flatMap((m) => (m.expr ? [{ ok: true as const, expr: m.expr }] : []))]);
+    return [...this.calcs.values(), ...this.rules.values(), ...alerts].flatMap((c) => (c.ok ? [c.expr] : []));
   }
 
-  /** The result of a compiled rule or calculated column, or its mistakes, for the studio. */
-  status(kind: 'calc' | 'rule', id: string): Compiled | undefined {
+  /** The result of a compiled rule, calculated column or alert, or its mistakes, for the studio. */
+  status(kind: 'calc' | 'rule' | 'alert', id: string): Compiled | undefined {
     this.compile();
+    if (kind === 'alert') return this.alertList.find((a) => a.alert.id === id)?.when;
     return (kind === 'calc' ? this.calcs : this.rules).get(id);
+  }
+
+  /** The alerts, compiled, for the alert watcher. */
+  alerts(): readonly CompiledAlert[] {
+    this.compile();
+    return this.alertList;
+  }
+
+  /** Hears every batch of changed rows, after aggregates and change history are up to date. */
+  onBatch(fn: (b: Batch<TData>) => void): () => void {
+    this.batchListeners.add(fn);
+    return () => this.batchListeners.delete(fn);
+  }
+
+  /** A row's id, as the grid knows it. */
+  rowId(row: TData): string {
+    return this.id(row);
+  }
+
+  /* ───────────── Change history ───────────── */
+
+  private history<T>(map: Map<string, T[]>, colId: string, row: TData): T | undefined {
+    const i = this.trackedAt.get(colId);
+    return i === undefined ? undefined : map.get(this.id(row))?.[i];
+  }
+
+  /** Keeps history for the columns expressions read; starts afresh when that set changes. */
+  private track() {
+    const next = [...new Set(this.allExprs().flatMap((e) => e.columns))].filter((c) => !this.calcs.has(c)).sort();
+    if (next.join('|') === this.tracked.join('|')) return;
+    this.tracked = next;
+    this.trackedAt = new Map(next.map((c, i) => [c, i]));
+    this.before.clear();
+    this.changedAt.clear();
+    this.last.clear();
+    this.api?.forEachNode((n) => n.data && this.last.set(this.id(n.data), next.map((c) => this.value(c, n.data!))));
+  }
+
+  /** Notes what changed in these rows since the last batch. */
+  private noteChanges(rows: readonly TData[], ids: readonly string[]) {
+    if (!this.tracked.length) return;
+    const now = Date.now();
+    rows.forEach((row, r) => {
+      const id = ids[r]!;
+      const values = this.tracked.map((c) => this.value(c, row));
+      const last = this.last.get(id);
+      this.last.set(id, values);
+      if (!last) return;
+      values.forEach((v, i) => {
+        if (Object.is(v, last[i])) return;
+        let before = this.before.get(id);
+        if (!before) this.before.set(id, (before = []));
+        before[i] = last[i];
+        let at = this.changedAt.get(id);
+        if (!at) this.changedAt.set(id, (at = []));
+        at[i] = now;
+      });
+    });
+  }
+
+  private batch(rows: readonly TData[], reload: boolean) {
+    const ids = rows.map((r) => this.id(r));
+    if (reload) {
+      this.last.clear();
+      this.before.clear();
+      this.changedAt.clear();
+      this.editedRows.clear();
+      rows.forEach((row, i) => this.last.set(ids[i]!, this.tracked.map((c) => this.value(c, row))));
+    } else this.noteChanges(rows, ids);
+    for (const fn of this.batchListeners) fn({ rows, ids, reload });
   }
 
   /** How many rows a rule matches now, for its live count. */
@@ -365,11 +522,13 @@ export class ExpressionRuntime<TData = any> {
   /* ───────────── Live data ───────────── */
 
   private id(row: TData): string {
-    const getRowId = this.api?.getGridOption('getRowId');
-    if (getRowId) return getRowId({ data: row, level: 0, api: this.api!, context: this.api!.getGridOption('context') } as never);
-    // Without getRowId, a row is itself: immutable updates then count as remove and add.
+    if (row === null || typeof row !== 'object') return '';
     let id = this.ids.get(row as object);
-    if (!id) this.ids.set(row as object, (id = `#${++this.nextId}`));
+    if (id !== undefined) return id;
+    const getRowId = this.api?.getGridOption('getRowId');
+    // Without getRowId, a row is itself: immutable updates then count as remove and add.
+    id = getRowId ? getRowId({ data: row, level: 0, api: this.api!, context: this.api!.getGridOption('context') } as never) : `#${++this.nextId}`;
+    this.ids.set(row as object, id);
     return id;
   }
 
@@ -398,17 +557,31 @@ export class ExpressionRuntime<TData = any> {
     let live = true;
     const reload = () => {
       if (!live) return;
-      this.refresh(engine.load(all()));
+      const rows = all();
+      this.refresh(engine.load(rows));
       if (usesVisible()) this.refresh(engine.loadVisible(visible()));
+      this.batch(rows, true);
     };
     const apply = (results: { add?: IRowNode<TData>[]; update?: IRowNode<TData>[]; remove?: IRowNode<TData>[] }[]) => {
       const tx = { add: [] as TData[], update: [] as TData[], remove: [] as TData[] };
       for (const r of results) for (const k of ['add', 'update', 'remove'] as const) for (const n of r[k] ?? []) if (n.data) tx[k].push(n.data);
       this.refresh(engine.apply(tx));
+      for (const row of tx.remove) {
+        const id = this.id(row);
+        this.last.delete(id);
+        this.before.delete(id);
+        this.changedAt.delete(id);
+      }
+      this.batch([...tx.add, ...tx.update], false);
     };
 
     const onFlushed = (e: { results: unknown[] }) => live && apply(e.results as never);
-    const onEdited = (e: { data: TData }) => live && this.refresh(engine.apply({ update: [e.data] }));
+    const onEdited = (e: { data: TData; source?: string }) => {
+      if (!live) return;
+      this.refresh(engine.apply({ update: [e.data] }));
+      if (e.source === 'edit') this.editedRows.add(this.id(e.data));
+      this.batch([e.data], false);
+    };
     const onFiltered = () => live && usesVisible() && this.refresh(engine.loadVisible(visible()));
     // Whoever compiled first (the column sync, say), repaint once after a recompile.
     const settle = () => {
@@ -425,7 +598,15 @@ export class ExpressionRuntime<TData = any> {
       if (result) apply([result]);
       return result;
     };
-    api.addEventListener('rowDataUpdated', reload);
+    // The grid sends rowDataUpdated for transactions too, before their own events: only new row data reloads.
+    let rowData = api.getGridOption('rowData');
+    const onRowData = () => {
+      const next = api.getGridOption('rowData');
+      if (next === rowData) return;
+      rowData = next;
+      reload();
+    };
+    api.addEventListener('rowDataUpdated', onRowData);
     api.addEventListener('asyncTransactionsFlushed', onFlushed as never);
     api.addEventListener('cellValueChanged', onEdited as never);
     api.addEventListener('modelUpdated', onFiltered);
@@ -445,13 +626,14 @@ export class ExpressionRuntime<TData = any> {
       delete root.dataset.wtRules;
       if (!api.isDestroyed()) {
         api.applyTransaction = original;
-        api.removeEventListener('rowDataUpdated', reload);
+        api.removeEventListener('rowDataUpdated', onRowData);
         api.removeEventListener('asyncTransactionsFlushed', onFlushed as never);
         api.removeEventListener('cellValueChanged', onEdited as never);
         api.removeEventListener('modelUpdated', onFiltered);
         api.removeEventListener('displayedColumnsChanged', settle);
       }
       this.api = null;
+      this.readers.clear();
       this.engine = null;
     };
   }

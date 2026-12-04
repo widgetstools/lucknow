@@ -35,6 +35,28 @@ export interface ColumnInspectorProps {
   request?: StudioRequest;
   /** Checks and previews rule conditions and calculated columns. */
   expressions?: StudioExpressions;
+  /** The grid's alert log, and a way to try an alert now. */
+  alerts?: StudioAlerts;
+}
+
+/** One alert that fired, or a warning check on an edit. */
+export interface AlertNotice {
+  id: number;
+  /** The alert that fired; null for an edit warning. */
+  alertId: string | null;
+  name: string;
+  severity: 'info' | 'warning' | 'critical';
+  message: string;
+  at: number;
+  /** The row it is about. */
+  rowId?: string;
+}
+
+/** The grid's alerts as the studio sees them. */
+export interface StudioAlerts {
+  center: { log: readonly AlertNotice[]; subscribe(fn: (n: AlertNotice | null) => void): () => void; clear(): void };
+  /** Shows the alert's toast now, for the first row it holds for (or the first row): false when it holds nowhere. */
+  test(alertId: string): boolean;
 }
 
 /**
@@ -45,8 +67,8 @@ export interface StudioRequest {
   group?: string;
   list?: boolean;
   pick?: readonly string[];
-  /** Rules, or a calculated column: an id to edit, or `new` (placed after `after`). */
-  section?: 'rules' | 'calculated';
+  /** Rules, alerts, or a calculated column (an id to edit, or none for a new one, placed after `after`). */
+  section?: 'rules' | 'alerts' | 'calculated';
   item?: string;
   after?: string;
 }
@@ -55,9 +77,9 @@ export interface StudioRequest {
 export interface StudioExpressions {
   /** The columns an expression can name, calculated ones included. */
   columns(): ExprColumn[];
-  check(src: string): { ok: true; expr: { type: ExprType } } | { ok: false; issues: ExprIssue[] };
+  check(src: string): { ok: true; expr: { type: ExprType; columns: readonly string[] } } | { ok: false; issues: ExprIssue[] };
   /** A saved rule or calculated column's result: its type, or why it doesn't run. */
-  status(kind: 'calc' | 'rule', id: string): { ok: true; expr: { type: ExprType } } | { ok: false; issues: ExprIssue[] } | undefined;
+  status(kind: 'calc' | 'rule' | 'alert', id: string): { ok: true; expr: { type: ExprType } } | { ok: false; issues: ExprIssue[] } | undefined;
   /** Rows a condition holds for, of all rows. */
   count(src: string): { matches: number; rows: number };
   /** The expression's value in the first rows shown. */
@@ -114,6 +136,11 @@ export interface DataGridProps<TData = any> {
   exportFileName?: string;
   /** Called once the grid exists, with its API: the way to drive the grid from outside. */
   onGridReady?: (api: GridApi<TData>) => void;
+  /**
+   * Called for every alert that fires and every warning a check raises on an edit, after the
+   * grid's own toast: send it on to a desktop notification, a sound or your own log.
+   */
+  onAlert?: (notice: AlertNotice) => void;
 
   /**
    * Turns on saved layouts: the layout menu in the main toolbar, drafts and versions in IndexedDB.

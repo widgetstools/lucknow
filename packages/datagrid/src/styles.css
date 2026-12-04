@@ -64,6 +64,69 @@
   min-width: 0;
 }
 
+/* Alert toasts over the grid's bottom right corner, newest on top; the stripe says how serious. */
+.wt-dg-toasts {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 320px;
+  max-width: calc(100% - 24px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+
+.wt-dg-toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 8px 4px 8px 10px;
+  border: 1px solid var(--wt-dg-border);
+  border-left: 3px solid var(--info, var(--wt-dg-muted));
+  border-radius: var(--wt-dg-radius);
+  background: var(--wt-dg-popover);
+  box-shadow: var(--wt-dg-shadow);
+  color: var(--wt-dg-fg);
+  font-size: 12px;
+  pointer-events: auto;
+}
+
+.wt-dg-toast.is-warning {
+  border-left-color: var(--warning, #d9a13b);
+}
+
+.wt-dg-toast.is-critical {
+  border-left-color: var(--negative, var(--destructive, #e5484d));
+}
+
+.wt-dg-toast-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.wt-dg-toast-message {
+  margin: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.wt-dg-toast-meta {
+  margin: 2px 0 0;
+  color: var(--wt-dg-muted);
+  font-size: 11px;
+}
+
+.wt-dg-toast-actions {
+  display: flex;
+  gap: 4px;
+  margin: 6px 0 0 -8px;
+}
+
 .wt-dg-inspector-loading {
   position: absolute;
   inset: 0 0 0 auto;

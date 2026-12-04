@@ -25,6 +25,10 @@ and holds the ⋯ menu (Edit as JSON, Reset column). Below, two tabs with the sa
 
 - **Cells**: number format (numeric columns), text, fill and alignment, borders, cell parts.
 - **Header**: label, tooltip and icon, text, fill and alignment, borders, header parts.
+- **Editing** (with `expressions`): who can edit (as the grid sets it, Never, Always, or When… a
+  condition, with how many rows it allows now), the editor (text, number with lowest, highest and
+  step, date, a list of choices, checkbox), and checks on a new value: a condition for a bad value,
+  Block or Warn, and the message.
 
 There is no preview: every change applies to the grid at once, so the grid is the preview. A
 changed row shows its label in full color and a reset button. The footer counts the column's unsaved
@@ -50,6 +54,11 @@ group's footer.
   reorder, the rows each matches now); the editor on the right: target (cells, whole row, header)
   and columns, the condition (Apply, or ⌘Enter, once it checks; "matches 214 of 2,000 rows" as you
   type), the style (the same text, fill and border sections as cells), and Stop checking later rules.
+- **Alerts** (with `alerts`): the list on the left (switch, severity, each row or whole book) with
+  a **Log** tab of what fired (Clear log); the editor on the right: what it checks, the condition
+  ("matches 5 of 2,000 rows", or "true now" for the book; a book alert that reads a row is refused),
+  severity, the message with `{Column}` and `{EXPRESSION:+0.0%}` filled in, flash row, the quiet
+  period, and Test now, which shows the toast with today's values.
 
 Every expression is typed in `ExpressionEditor` (CodeMirror 6): columns complete after `[`,
 functions with their signature and help, mistakes are underlined with the message and a fix where
@@ -60,18 +69,21 @@ It colors and checks with grid-config's own tokenizer and compiler.
 their hidden, pinned and width state), the column shown, and `onColumnChange` / `onClose`; with
 `onColumnState` the list can show, pin and size columns; with `expressions` (the grid's
 `ExpressionRuntime`, or anything with `columns`, `check`, `status`, `count` and `preview`) it offers
-rules and calculated columns. It depends on `@widgetstools/grid-config` only.
+rules, calculated columns and the Editing tab; with `alerts` (the grid's alert log and a `test`
+function) the Alerts panel. It depends on `@widgetstools/grid-config` only.
 
 ## Pieces
 
 - `src/ui`: shadcn/ui components in the studio's dense sizes (Button, Input, Label, Tabs, Sheet,
   DropdownMenu, ToggleGroup, Select, Switch, Checkbox, Popover, Tooltip, Badge, Textarea).
 - `ColumnInspector.tsx` (the studio and the column editor), `ColumnTree.tsx` (the column list),
-  `GroupEditor.tsx`, `RulesPanel.tsx` (rule list and editor), `CalculatedEditor.tsx`, `types.ts`.
+  `GroupEditor.tsx`, `RulesPanel.tsx` (rule list and editor), `CalculatedEditor.tsx`,
+  `EditingTab.tsx`, `AlertsPanel.tsx` (alert list, log and editor), `types.ts`.
 - `src/composites`: what the editors share: `StudioShell` (the sheet, list pane and editor header
   and footer), `TextSections` (text, fill and alignment), `FieldRow` and `Section` (label, reset), `StyleFields`,
   `ColorField` (token swatches or any CSS color), `BorderEditor` (per side), `OrderedList` (drag by
-  the grip, or Alt+↑/↓), `Stepper`, `AlignField`, `CommitInput`, `ExpressionEditor` and `ExprStatus`.
+  the grip, or Alt+↑/↓), `Stepper`, `AlignField`, `CommitInput`, `ExpressionEditor` and `ExprStatus`, and `ExprField` (an expression applied
+  with Apply or ⌘Enter once it checks, with Revert).
 - `src/lib/changes.ts`: which properties differ from the saved layout, for the footer's list.
 
 `npm test`, `npm run typecheck`, `npm run build` (from this folder, or with `-w @widgetstools/datagrid-studio`).

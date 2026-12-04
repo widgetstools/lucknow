@@ -133,6 +133,37 @@ export function diffLayouts(a: Layout, b: Layout, ctx: ExplainContext = {}): Lay
   const order = (rules: readonly { id: string }[] | undefined) => (rules ?? []).map((r) => r.id).filter((id) => rulesBefore.has(id) && rulesAfter.has(id));
   if (!sameJson(order(a.rules), order(b.rules))) out.push({ kind: 'changed', subject: 'Rule order', detail: '' });
 
+  for (const id of ids) {
+    const before = a.columns[id]?.editing;
+    const after = b.columns[id]?.editing;
+    if (sameJson(before, after)) continue;
+    const editable = (e: typeof before) => (e?.editable === undefined ? 'as the app set it' : e.editable === true ? 'always' : e.editable === false ? 'never' : `when ${e.editable}`);
+    const detail = [
+      !sameJson(before?.editable, after?.editable) && `editable ${editable(after)}`,
+      !sameJson(before?.editor, after?.editor) && (after?.editor ? `${after.editor.type} editor` : 'the app’s editor'),
+      !sameJson(before?.checks, after?.checks) && `${after?.checks?.length ?? 0} ${after?.checks?.length === 1 ? 'check' : 'checks'}`,
+    ].filter(Boolean);
+    out.push({ kind: 'changed', subject: `${name(id)} editing`, detail: detail.join(', ') });
+  }
+
+  const alertsBefore = new Map((a.alerts ?? []).map((x) => [x.id, x]));
+  for (const x of b.alerts ?? []) {
+    const before = alertsBefore.get(x.id);
+    if (!before) out.push({ kind: 'added', subject: `Alert “${x.name}”`, detail: x.when });
+    else if (!sameJson(before, x)) {
+      const detail = [
+        before.name !== x.name && `renamed from “${before.name}”`,
+        before.when !== x.when && x.when,
+        before.severity !== x.severity && x.severity,
+        before.message !== x.message && 'new message',
+        !!before.off !== !!x.off && (x.off ? 'switched off' : 'switched on'),
+      ].filter(Boolean);
+      out.push({ kind: 'changed', subject: `Alert “${x.name}”`, detail: detail.join(', ') || 'settings' });
+    }
+  }
+  const alertsAfter = new Set((b.alerts ?? []).map((x) => x.id));
+  for (const x of a.alerts ?? []) if (!alertsAfter.has(x.id)) out.push({ kind: 'removed', subject: `Alert “${x.name}”`, detail: '' });
+
   for (const key of LAYOUT_STATE_KEYS) {
     const before = a.state?.[key];
     const after = b.state?.[key];

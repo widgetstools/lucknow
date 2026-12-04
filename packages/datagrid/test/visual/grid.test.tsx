@@ -8,7 +8,7 @@ import type { GridOptions } from 'ag-grid-community';
 import { StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 
 import { columnDefs, makeOrders, type Order } from '../../demo/data';
 import seed from '../../demo/seed.json';
@@ -43,6 +43,8 @@ async function show(scheme: 'dark' | 'light') {
   );
   await expect.element(page.getByRole('gridcell', { name: 'ORD-000001' })).toBeVisible();
   await document.fonts.ready;
+  // The pointer stays where the last test left it: park it in the corner, off every row.
+  await userEvent.hover(page.elementLocator(host), { position: { x: 1, y: 1 } });
 }
 
 describe.each(['dark', 'light'] as const)('%s', (scheme) => {
@@ -75,5 +77,22 @@ describe.each(['dark', 'light'] as const)('%s', (scheme) => {
     await page.getByRole('button', { name: 'Group 2 selected' }).click();
     await expect.element(page.getByRole('dialog', { name: 'Customize group Group 1' })).toBeVisible();
     await expect.element(page.elementLocator(document.querySelector('.wt-dg-main')!)).toMatchScreenshot(`column-groups-${scheme}`);
+  });
+
+  it('draws the editing tab and the alerts panel', async () => {
+    await show(scheme);
+    await page.getByRole('button', { name: 'Customize', exact: true }).click();
+    await page.getByRole('tab', { name: 'Editing' }).click();
+    await page.getByRole('button', { name: 'Add check' }).click();
+    const sheet = page.getByRole('dialog', { name: /^Customize / });
+    await expect.element(sheet.getByRole('list').first()).toBeVisible();
+    await expect.element(sheet).toMatchScreenshot(`editing-tab-${scheme}`);
+
+    await page.getByRole('button', { name: 'More column actions' }).click();
+    await page.getByRole('menuitem', { name: 'Alerts…' }).click();
+    await page.getByRole('button', { name: 'New alert' }).first().click();
+    const alerts = page.getByRole('dialog', { name: 'Alerts' });
+    await expect.element(alerts.getByRole('textbox', { name: 'Alert name' })).toBeVisible();
+    await expect.element(alerts).toMatchScreenshot(`alerts-panel-${scheme}`);
   });
 });

@@ -5,7 +5,7 @@ const NUMBER_KEYS = ['numberStyle', 'decimals', 'thousands', 'scale', 'negative'
 
 export interface ColumnChange {
   /** Where it shows: the cells, the header, or the numbers in the cells. */
-  area: 'Cells' | 'Header' | 'Numbers';
+  area: 'Cells' | 'Header' | 'Numbers' | 'Editing';
   /** The property, as the inspector names it. */
   property: string;
 }
@@ -37,6 +37,9 @@ const NAMES: Record<string, string> = {
   tooltip: 'Tooltip',
   icon: 'Icon',
   parts: 'Parts',
+  editable: 'Who can edit',
+  editor: 'Editor',
+  checks: 'Checks',
 };
 
 const differs = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
@@ -65,5 +68,8 @@ export function columnChanges(saved: ColumnLayout | undefined, now: ColumnLayout
     if (differs(saved?.header?.[k as never], now?.header?.[k as never])) add('Header', k);
   }
   if (differs(saved?.cells?.parts, now?.cells?.parts)) add('Cells', 'parts');
+  for (const k of keys(saved?.editing, now?.editing)) {
+    if (differs(saved?.editing?.[k as never], now?.editing?.[k as never])) add('Editing', k);
+  }
   return [...out.values()];
 }

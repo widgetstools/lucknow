@@ -26,8 +26,8 @@ export interface StudioRequest {
   group?: string;
   list?: boolean;
   pick?: readonly string[];
-  /** Rules, or a calculated column: an id to edit, or `new` (placed after `after`). */
-  section?: 'rules' | 'calculated';
+  /** Rules, alerts, or a calculated column (an id to edit, or none for a new one, placed after `after`). */
+  section?: 'rules' | 'alerts' | 'calculated';
   item?: string;
   after?: string;
 }
@@ -36,9 +36,9 @@ export interface StudioRequest {
 export interface StudioExpressions {
   /** The columns an expression can name, calculated ones included. */
   columns(): ExprColumn[];
-  check(src: string): { ok: true; expr: { type: ExprType } } | { ok: false; issues: ExprIssue[] };
+  check(src: string): { ok: true; expr: { type: ExprType; columns: readonly string[] } } | { ok: false; issues: ExprIssue[] };
   /** A saved rule or calculated column's result: its type, or why it doesn't run. */
-  status(kind: 'calc' | 'rule', id: string): { ok: true; expr: { type: ExprType } } | { ok: false; issues: ExprIssue[] } | undefined;
+  status(kind: 'calc' | 'rule' | 'alert', id: string): { ok: true; expr: { type: ExprType } } | { ok: false; issues: ExprIssue[] } | undefined;
   /** Rows a condition holds for, of all rows. */
   count(src: string): { matches: number; rows: number };
   /** The expression's value in the first rows shown. */
@@ -47,3 +47,21 @@ export interface StudioExpressions {
 
 /** What the editor shows: one column, or one group. */
 export type StudioSelection = { kind: 'column'; id: string } | { kind: 'group'; id: string };
+
+/** One alert that fired, or a warning check on an edit. */
+export interface AlertNotice {
+  id: number;
+  /** The alert that fired; null for an edit warning or a test. */
+  alertId: string | null;
+  name: string;
+  severity: 'info' | 'warning' | 'critical';
+  message: string;
+  at: number;
+  rowId?: string;
+}
+
+/** The grid's alerts as the studio sees them: the log, and a way to try one now. */
+export interface StudioAlerts {
+  center: { log: readonly AlertNotice[]; subscribe(fn: (n: AlertNotice | null) => void): () => void; clear(): void };
+  test(alertId: string): boolean;
+}
