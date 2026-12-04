@@ -1,5 +1,5 @@
 import type { CellClassParams, ColDef, ColGroupDef, GridApi, IRowNode, RowClassParams } from 'ag-grid-community';
-import { AggregateEngine, compileExpr, ExprError, type Alert, type CompiledExpr, type ExprColumn, type ExprIssue, type ExprType, type Layout, type Rule } from '@widgetstools/grid-config';
+import { AggregateEngine, compileExpr, ExprError, type Alert, type CompiledExpr, type ExprColumn, type ExprIssue, type ExprType, type Layout, type Rule, type ValueFormat } from '@widgetstools/grid-config';
 
 import { splitMessage, type MessagePart } from './alerts';
 import { cellStyleOf } from './format';
@@ -25,6 +25,8 @@ export interface Batch<TData> {
   reload: boolean;
   /** The row ids, matching `rows`. */
   ids: readonly string[];
+  /** The ids of rows removed in this batch. */
+  removed?: readonly string[];
 }
 
 const CELL_DATA_TYPE: Record<ExprType, ColDef['cellDataType']> = { number: 'number', text: 'text', boolean: 'boolean', date: 'date', any: false };
@@ -66,6 +68,10 @@ export class ExpressionRuntime<TData = any> {
   /** Per column: class name → rule predicate, the same objects until the rules change. */
   private cellRules = new Map<string, Record<string, (p: CellClassParams<TData>) => boolean>>();
   private rowRules: Record<string, (p: RowClassParams<TData>) => boolean> = {};
+  /** Per column: the cells rules that set a value format, top to bottom. */
+  private formatRules = new Map<string, { holds: (row: TData) => boolean; format: ValueFormat }[]>();
+  /** Per column: the rows written with a rule's format, and which, to repaint a row whose format changes. */
+  private formatSeen = new Map<string, Map<string, ValueFormat>>();
   private ownRowRules: Record<string, unknown> = {};
   private headerOn = new Set<string>();
   /** Value getters per calculated column, made once per expression so definitions keep their identity. */
@@ -329,7 +335,7 @@ export class ExpressionRuntime<TData = any> {
     });
   }
 
-  private batch(rows: readonly TData[], reload: boolean) {
+  private batch(rows: readonly TData[], reload: boolean, removed?: readonly string[]) {
     const ids = rows.map((r) => this.id(r));
     if (reload) {
       this.last.clear();
@@ -339,7 +345,8 @@ export class ExpressionRuntime<TData = any> {
       rows.forEach((row, i) => this.last.set(ids[i]!, this.tracked.map((c) => this.value(c, row))));
     } else this.noteChanges(rows, ids);
     this.flashRules(rows, ids, reload);
-    for (const fn of this.batchListeners) fn({ rows, ids, reload });
+    this.repaintFormats(rows, ids, reload);
+    for (const fn of this.batchListeners) fn({ rows, ids, reload, removed });
   }
 
   /** How many rows a rule matches now, for its live count. */
@@ -394,6 +401,7 @@ export class ExpressionRuntime<TData = any> {
     };
     this.cellRules = new Map();
     this.rowRules = {};
+    this.formatRules = new Map();
     on.forEach((rule, i) => {
       if (rule.target === 'row') {
         const fn = holds(rule, i);
@@ -404,6 +412,11 @@ export class ExpressionRuntime<TData = any> {
           const map = this.cellRules.get(col) ?? {};
           map[this.cls(rule.id)] = (p) => !!p.data && fn(p.data);
           this.cellRules.set(col, map);
+          if (rule.format && Object.keys(rule.format).length) {
+            const list = this.formatRules.get(col) ?? [];
+            list.push({ holds: fn, format: rule.format });
+            this.formatRules.set(col, list);
+          }
         }
       }
     });
@@ -414,7 +427,50 @@ export class ExpressionRuntime<TData = any> {
     this.matched = new Map();
     const rows: TData[] = [];
     this.api?.forEachNode((n) => n.data && rows.push(n.data));
-    this.flashRules(rows, rows.map((r) => this.id(r)), true);
+    const ids = rows.map((r) => this.id(r));
+    this.flashRules(rows, ids, true);
+    this.formatSeen = new Map();
+    this.repaintFormats(rows, ids, true);
+  }
+
+  /** The value format the first matching rule with one gives a cell, if any. */
+  formatFor(colId: string, row: TData): ValueFormat | undefined {
+    const list = this.formatRules.get(colId);
+    if (list) for (const r of list) if (r.holds(row)) return r.format;
+    return undefined;
+  }
+
+  /** Whether any rule sets a value format for the column's cells. */
+  hasFormatRules(colId: string): boolean {
+    this.compile();
+    return this.formatRules.has(colId);
+  }
+
+  /**
+   * Repaints the changed rows whose rule format changed. The grid redraws a cell only when its own
+   * value changes, and a rule's condition may read other columns. On a reload, only notes them.
+   */
+  private repaintFormats(rows: readonly TData[], ids: readonly string[], reload: boolean) {
+    const api = this.api;
+    if (!api || !this.formatRules.size) return;
+    const nodes = new Map<string, IRowNode<TData>>();
+    const columns = new Set<string>();
+    for (const col of this.formatRules.keys()) {
+      let seen = this.formatSeen.get(col);
+      if (!seen || reload) this.formatSeen.set(col, (seen = new Map()));
+      rows.forEach((row, i) => {
+        const id = ids[i]!;
+        const format = this.formatFor(col, row);
+        if (seen.get(id) === format) return;
+        if (format) seen.set(id, format);
+        else seen.delete(id);
+        const node = !reload && api.getRowNode(id);
+        if (!node) return;
+        nodes.set(id, node);
+        columns.add(col);
+      });
+    }
+    if (nodes.size) api.refreshCells({ rowNodes: [...nodes.values()], columns: [...columns], force: true, suppressFlash: true });
   }
 
   /** Per flashing rule, the rows it matches, to flash the ones that start to. */
@@ -602,13 +658,13 @@ export class ExpressionRuntime<TData = any> {
       const tx = { add: [] as TData[], update: [] as TData[], remove: [] as TData[] };
       for (const r of results) for (const k of ['add', 'update', 'remove'] as const) for (const n of r[k] ?? []) if (n.data) tx[k].push(n.data);
       this.refresh(engine.apply(tx));
-      for (const row of tx.remove) {
-        const id = this.id(row);
+      const removed = tx.remove.map((row) => this.id(row));
+      for (const id of removed) {
         this.last.delete(id);
         this.before.delete(id);
         this.changedAt.delete(id);
       }
-      this.batch([...tx.add, ...tx.update], false);
+      this.batch([...tx.add, ...tx.update], false, removed);
     };
 
     const onFlushed = (e: { results: unknown[] }) => live && apply(e.results as never);

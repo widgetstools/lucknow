@@ -7,6 +7,8 @@ export {
   sameJson,
   textFormatSchema,
   textPatchSchema,
+  valueFormatSchema,
+  valueFormatPatchSchema,
   type BorderStyle,
   type CellAlign,
   type CellBorder,
@@ -17,6 +19,8 @@ export {
   type NumberStyle,
   type TextFormat,
   type TextPatch,
+  type ValueFormat,
+  type ValueFormatPatch,
 } from './format';
 export {
   LAYOUT_SCHEMA_VERSION,

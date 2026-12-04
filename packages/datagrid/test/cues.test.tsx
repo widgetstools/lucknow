@@ -84,7 +84,12 @@ describe('live cues', () => {
     for (const price of [12, 15, 14]) g.update({ id: 'a', price });
     await waitFor(() => expect(g.cell('a', 'price').querySelector('polyline')?.getAttribute('points')?.split(' ')).toHaveLength(3));
     expect(g.cell('a', 'price').querySelector('svg')!.dataset.sign).toBe('-1');
-    expect(g.cell('b', 'price').querySelector<HTMLElement>('.wt-dg-part-heat')!.style.getPropertyValue('--wt-dg-heat')).toBe('1');
+    const heat = (id: string) => g.cell(id, 'price').querySelector<HTMLElement>('.wt-dg-part-heat')!.style.getPropertyValue('--wt-dg-heat');
+    expect(heat('b')).toBe('1');
+    // The column's largest value follows the rows: once b drops, a holds it.
+    g.update({ id: 'b', price: 5 });
+    g.update({ id: 'a', price: 10 });
+    await waitFor(() => expect(heat('a')).toBe('1'));
 
     // Filled against Qty: 50 of 100 and 1000 of 4000.
     const bar = (id: string) => g.cell(id, 'filled').querySelector<HTMLElement>('.wt-dg-part-bar > span')!.style.width;
@@ -105,6 +110,28 @@ describe('live cues', () => {
     expect(flash).toHaveBeenCalledTimes(1);
     const sheet = [...document.querySelectorAll('style')].map((s) => s.textContent).join('\n');
     expect(sheet).toContain('.ag-cell.wt-rule-big { background-image: linear-gradient(225deg, orange 0 5px, transparent 5px) !important; }');
+  });
+
+  it('writes a matching rule’s number format over the column’s, and follows the row in and out', async () => {
+    const g = await boot();
+    g.apply(
+      { op: 'format.update', columns: ['price'], patch: { decimals: 2 } },
+      { op: 'rule.add', rule: { id: 'big', name: 'Big', target: 'cells', columns: ['price'], when: '[Qty] > 1000', style: {} } },
+      { op: 'rule.update', id: 'big', patch: { format: { decimals: 0, prefix: '~' } } },
+    );
+    await waitFor(() => expect(g.cell('b', 'price').textContent).toBe('~20'));
+    expect(g.cell('a', 'price').textContent).toBe('10.00');
+    // Qty moves the rows in and out of the rule; the price itself doesn't change.
+    g.update({ id: 'a', qty: 2000 });
+    g.update({ id: 'b', qty: 10 });
+    await waitFor(() => expect(g.cell('a', 'price').textContent).toBe('~10'));
+    expect(g.cell('b', 'price').textContent).toBe('20.00');
+    g.apply({ op: 'rule.update', id: 'big', patch: { format: null } });
+    await waitFor(() => expect(g.cell('a', 'price').textContent).toBe('10.00'));
+    // A column with no number format of its own gets one from the rule alone.
+    g.apply({ op: 'rule.add', rule: { id: 'k', name: 'K', target: 'cells', columns: ['filled'], when: '[Filled] >= 1000', style: {}, format: { scale: 'K', suffix: ' k' } } });
+    await waitFor(() => expect(g.cell('b', 'filled').textContent).toMatch(/^1(\.0+)?K k$/));
+    expect(g.cell('a', 'filled').textContent).toBe('50');
   });
 
   it('writes density and light and dark colors to a stylesheet for this grid', async () => {

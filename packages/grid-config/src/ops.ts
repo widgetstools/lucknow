@@ -44,7 +44,7 @@ import {
   type OptionValue,
 } from './layout';
 import { optionIssue } from './options/check';
-import { cssColor } from './format';
+import { cssColor, valueFormatPatchSchema, type ValueFormat } from './format';
 
 /** What `explain()` may ask about the grid: display names of columns and groups. */
 export interface ExplainContext {
@@ -551,6 +551,7 @@ const rulePatch = z.strictObject({
   stop: z.boolean(),
   flash: z.boolean(),
   mark: cssColor.nullable(),
+  format: valueFormatPatchSchema.nullable(),
 }).partial();
 
 export const ruleUpdate = defineOp(
@@ -560,7 +561,7 @@ export const ruleUpdate = defineOp(
     apply: (layout, op) => {
       const rule = ruleById(layout, op.id);
       if (!rule) return layout;
-      const { style, columns, stop, flash, mark, ...rest } = op.patch;
+      const { style, columns, stop, flash, mark, format, ...rest } = op.patch;
       let next: Rule = { ...rule, ...rest };
       if (style) next.style = (compactFormat(patched<TextFormat>(rule.style, style)) as TextFormat | undefined) ?? {};
       if (columns !== undefined) {
@@ -579,6 +580,11 @@ export const ruleUpdate = defineOp(
         const { mark: _m, ...without } = next;
         next = mark ? { ...without, mark } : without;
       }
+      if (format !== undefined) {
+        const { format: _v, ...without } = next;
+        const merged = format && (compactFormat(patched<ValueFormat>(rule.format, format)) as ValueFormat | undefined);
+        next = merged ? { ...without, format: merged } : without;
+      }
       if (sameJson(rule, next)) return layout;
       return withRules(layout, layout.rules!.map((r) => (r.id === op.id ? next : r)));
     },
@@ -592,6 +598,7 @@ export const ruleUpdate = defineOp(
         op.patch.stop !== undefined && (op.patch.stop ? 'stops later rules' : 'later rules still checked'),
         op.patch.flash !== undefined && (op.patch.flash ? 'flashes when a row starts to match' : 'no flash'),
         op.patch.mark !== undefined && (op.patch.mark ? 'corner mark' : 'no corner mark'),
+        op.patch.format !== undefined && (op.patch.format ? `numbers ${describe(op.patch.format)}` : 'column’s own number format'),
       ].filter(Boolean);
       return `${ruleWords(op.id, ctx)}: ${parts.join(', ')}`;
     },

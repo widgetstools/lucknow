@@ -145,6 +145,14 @@ describe('Rules', () => {
     expect(controller.layout.rules![0]).toMatchObject({ flash: true, mark: 'var(--warning, #d4a017)' });
     fireEvent.click(screen.getByRole('button', { name: 'Reset corner mark' }));
     expect(controller.layout.rules![0]!.mark).toBeUndefined();
+    // Cells rules can write their numbers another way; a rule doesn't color by sign.
+    expect(screen.queryByRole('radio', { name: 'M' })).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'Cells' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'M' }));
+    expect(controller.layout.rules![0]!.format).toEqual({ scale: 'M' });
+    expect(screen.queryByRole('switch', { name: 'Color by sign' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Reset scale' }));
+    expect(controller.layout.rules![0]!.format).toBeUndefined();
     // Header rules read no row: they never flash.
     fireEvent.click(screen.getByRole('radio', { name: 'Header' }));
     expect(screen.queryByRole('switch', { name: 'Flash when a row starts to match' })).toBeNull();

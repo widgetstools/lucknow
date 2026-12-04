@@ -15,6 +15,7 @@ import {
   type NumberStyle,
   type Op,
   type TextFormat,
+  type ValueFormat,
   type TextPatch,
 } from '@widgetstools/grid-config';
 
@@ -202,9 +203,14 @@ export function headerClassesOf(h: TextFormat | undefined): string[] {
 export function numberFormatter<TData>(
   store: FormatStore,
   original: ColDef<TData>['valueFormatter'],
+  ruleFormat?: (colId: string, row: TData) => ValueFormat | undefined,
 ): ValueFormatterFunc<TData> {
   return (params: ValueFormatterParams<TData>) => {
-    const f = store.get(params.column?.getColId());
+    const id = params.column?.getColId();
+    const base = store.get(id);
+    // A matching rule's format goes over the column's own, key by key.
+    const rule = id && params.data ? ruleFormat?.(id, params.data) : undefined;
+    const f = rule ? { ...base, ...rule } : base;
     if (writesNumbers(f) && typeof params.value === 'number') {
       return formatNumber(params.value, f!);
     }

@@ -307,8 +307,10 @@ expression editor:
   columns, whole rows, or headers (a header rule reads aggregates, not rows), with a live match count;
   rules are checked top to bottom, the first wins where two match, and "stop" keeps later rules off
   what it matches. A rule can also flash its cells when a row starts to match (`flashCells`, not
-  for rows that already matched) and put a colored mark in the cell's top right corner (a row
-  rule: the row's first cell).
+  for rows that already matched), put a colored mark in the cell's top right corner (a row
+  rule: the row's first cell), and, for cells rules, write the matching cells' numbers another
+  way (`[Notional] > 1000000` in millions, say), key by key over the column's own format. A row
+  whose format changes because another column moved is repainted with its batch.
 
 `ExpressionRuntime` (one per grid) compiles them against the grid's columns. Calculated columns
 become columns with a value getter; rules become `cellClassRules` and `rowClassRules` plus one
@@ -343,6 +345,11 @@ book, a 500-row transaction checks 25–35 rows in the first 2 ms and the rest o
 (`test/alerts.test.ts` logs the numbers). The runtime keeps the last change of each column an
 expression reads, for PREV, CHANGE, PCT_CHANGE and UPDATED_WITHIN, and which rows were edited, for
 IS_EDITED.
+
+Live cues stay inside the same budget: on a 50,000-row book, a 500-row price batch with tick flash,
+sparkline, heat, change arrow, data bar, pills, a flashing and marking rule and a rule format takes
+about 1 ms more than on a plain grid (`test/visual/budget.test.tsx`, in Chromium, fails over 2 ms).
+Data bars and heat keep each column's largest value from the batches rather than reading every row.
 
 ## Grid options and the command palette
 

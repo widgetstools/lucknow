@@ -43,6 +43,21 @@ describe('live cues on cells', () => {
     expect(b.rules?.[0]).toEqual(rule);
     expect(explainOp({ op: 'rule.update', id: 'big', patch: { flash: true, mark: 'red' } })).toBe('Rule “big”: flashes when a row starts to match, corner mark');
   });
+
+  it('sets a value format with a rule, merges it key by key, and clears it', () => {
+    const rule = { id: 'big', name: 'Big', target: 'cells' as const, columns: ['px'], when: '[Qty] > 1000', style: {} };
+    const a = run([
+      { op: 'rule.add', rule },
+      { op: 'rule.update', id: 'big', patch: { format: { scale: 'M', decimals: 2 } } },
+      { op: 'rule.update', id: 'big', patch: { format: { decimals: null, suffix: ' big' } } },
+    ]);
+    expect(a.rules?.[0]?.format).toEqual({ scale: 'M', suffix: ' big' });
+    expect(applyOp(a, { op: 'rule.update', id: 'big', patch: { format: null } }).rules?.[0]).toEqual(rule);
+    expect(applyOp(a, { op: 'rule.update', id: 'big', patch: { format: { scale: null, suffix: null } } }).rules?.[0]).toEqual(rule);
+    expect(explainOp({ op: 'rule.update', id: 'big', patch: { format: null } })).toBe('Rule “big”: column’s own number format');
+    // A rule writes numbers; it doesn't color them by sign.
+    expect(() => parseOp({ op: 'rule.update', id: 'big', patch: { format: { signColors: true } } })).toThrow();
+  });
 });
 
 describe('grid theme', () => {

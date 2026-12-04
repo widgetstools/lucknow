@@ -61,6 +61,11 @@ export interface ColumnFormat extends TextFormat {
   header?: TextFormat;
 }
 
+/** How a number is written, without its look: what a rule can change for the cells it matches. */
+export type ValueFormat = Pick<ColumnFormat, 'numberStyle' | 'decimals' | 'thousands' | 'scale' | 'negative' | 'prefix' | 'suffix'>;
+/** Changes to a value format: a value sets the key, `null` removes it. */
+export type ValueFormatPatch = { [K in keyof ValueFormat]?: ValueFormat[K] | null };
+
 /** Changes to a text format: a value sets the key, `null` removes it. */
 export type TextPatch = { [K in keyof TextFormat]?: TextFormat[K] | null };
 
@@ -122,6 +127,9 @@ export const columnFormatSchema: z.ZodType<ColumnFormat> = z
   .strictObject({ ...textShape, ...numberShape, header: textFormatSchema })
   .partial();
 export const textPatchSchema: z.ZodType<TextPatch> = patchOf(textShape);
+const { signColors: _signColors, ...valueShape } = numberShape;
+export const valueFormatSchema: z.ZodType<ValueFormat> = z.strictObject(valueShape).partial();
+export const valueFormatPatchSchema: z.ZodType<ValueFormatPatch> = patchOf(valueShape);
 export const formatPatchSchema: z.ZodType<FormatPatch> = patchOf({ ...textShape, ...numberShape });
 
 /**

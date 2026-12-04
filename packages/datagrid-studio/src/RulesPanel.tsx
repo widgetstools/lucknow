@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 
 import { ColorField } from './composites/color-field';
 import { CommitInput } from './composites/commit-input';
-import { TextSections } from './composites/editor-fields';
+import { NumberSection, TextSections } from './composites/editor-fields';
 import { ExprField } from './composites/expr-field';
 import { FieldRow, Section } from './composites/field-row';
 import { EditorFooter, EditorHeader } from './composites/studio-shell';
@@ -184,6 +184,7 @@ export function RuleEditor({
         </Section>
 
         <TextSections value={rule.style} onPatch={(style) => update({ style })} what={rule.target === 'header' ? 'header' : 'cell'} />
+        {rule.target === 'cells' && <NumberSection title="Numbers in matching cells" format={rule.format} signColors={false} onPatch={(format) => update({ format })} />}
 
         <Section title="Then">
           <FieldRow label="Stop">
@@ -215,7 +216,7 @@ export function RuleEditor({
   );
 }
 
-const updateOp = (id: string, patch: { name?: string; target?: RuleTarget; columns?: string[] | null; when?: string; style?: object; stop?: boolean; flash?: boolean; mark?: string | null }) => ({
+const updateOp = (id: string, patch: { name?: string; target?: RuleTarget; columns?: string[] | null; when?: string; style?: object; stop?: boolean; flash?: boolean; mark?: string | null; format?: object | null }) => ({
   op: 'rule.update' as const,
   id,
   patch,

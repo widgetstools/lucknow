@@ -19,7 +19,8 @@ Grid Studio's layout model, with no React and no DOM:
   Calculated columns (`calculated`, by id): `calc.add` (name, expression, after a column),
   `calc.update`, `calc.remove`. Rules (`rules`, checked top to bottom): `rule.add`, `rule.update`
   (name, target cells/row/header, columns, condition, style, stop, flash when a row starts to match,
-  a corner mark color), `rule.remove`, `rule.reorder`, `rule.toggle`.
+  a corner mark color, and for cells rules a number format over the column's own: style, decimals,
+  separators, scale, negatives, prefix and suffix), `rule.remove`, `rule.reorder`, `rule.toggle`.
   Theme (`theme`): `theme.update` sets density (compact or comfortable) and grid colors (tick up and
   down, change flash, hover, selection, range, alternate and pinned rows, header, grid lines), each
   with a light and a dark value; `null` resets one.

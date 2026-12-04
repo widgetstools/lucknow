@@ -55,8 +55,9 @@ group's footer.
 - **Rules**: the list on the left, checked top to bottom (switch each on or off, Alt+↑/↓ to
   reorder, the rows each matches now); the editor on the right: target (cells, whole row, header)
   and columns, the condition (Apply, or ⌘Enter, once it checks; "matches 214 of 2,000 rows" as you
-  type), the style (the same text, fill and border sections as cells), Flash when a row starts to match,
-  a Corner mark color, and Stop checking later rules.
+  type), the style (the same text, fill and border sections as cells), for cells rules **Numbers in
+  matching cells** (the column sheet's number rows, without sign colors), Flash when a row starts
+  to match, a Corner mark color, and Stop checking later rules.
 - **Alerts** (with `alerts`): the list on the left (switch, severity, each row or whole book) with
   a **Log** tab of what fired (Clear log); the editor on the right: what it checks, the condition
   ("matches 5 of 2,000 rows", or "true now" for the book; a book alert that reads a row is refused),

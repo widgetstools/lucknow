@@ -31,7 +31,7 @@ import {
   type FormatStore,
   type InlineStyle,
 } from './format';
-import type { ExpressionRuntime } from './expressions';
+import type { Batch, ExpressionRuntime } from './expressions';
 import type { EditingDefs } from './editing';
 import { groupDefs, same } from './groups';
 
@@ -78,28 +78,63 @@ export function headerTemplate(settings: HeaderSettings | undefined): string | u
 
 const SPARK_POINTS = 30;
 
-/** Largest absolute value per column, worked out when a data bar first needs it. */
-const barMax = new WeakMap<GridApi, Map<string, number>>();
+/**
+ * Largest absolute value per column, for data bars and heat, worked out when a cell first needs it.
+ * With the expression runtime it is then kept from each batch: a bigger value raises it, and only
+ * the row holding it moving down (or going) costs a fresh look at every row. Without the runtime it
+ * is worked out again after each change to the rows.
+ */
+class ColumnMax {
+  private readonly cache = new Map<string, { max: number; at: string | null }>();
+  private listening = false;
 
-function columnMax(api: GridApi, colId: string): number {
-  let cache = barMax.get(api);
-  if (!cache) {
-    const fresh = new Map<string, number>();
-    cache = fresh;
-    barMax.set(api, fresh);
-    const reset = () => fresh.clear();
-    for (const e of ['modelUpdated', 'cellValueChanged', 'rowDataUpdated'] as const) api.addEventListener(e, reset);
+  constructor(private readonly x?: ExpressionRuntime) {
+    x?.onBatch((b) => this.note(b));
   }
-  let max = cache.get(colId);
-  if (max == null) {
-    max = 0;
-    api.forEachNode((node) => {
-      const v = api.getCellValue({ rowNode: node, colKey: colId });
-      if (typeof v === 'number' && Number.isFinite(v)) max = Math.max(max!, Math.abs(v));
-    });
-    cache.set(colId, max);
+
+  get(api: GridApi, colId: string): number {
+    if (!this.x && !this.listening) {
+      this.listening = true;
+      for (const e of ['modelUpdated', 'cellValueChanged', 'rowDataUpdated'] as const) api.addEventListener(e, () => this.cache.clear());
+    }
+    let hit = this.cache.get(colId);
+    // The grid draws changed cells before the batch reaches us: check the row holding the largest still does.
+    if (hit?.at != null) {
+      const node = api.getRowNode(hit.at);
+      const v = node && api.getCellValue({ rowNode: node, colKey: colId });
+      if (typeof v !== 'number' || Math.abs(v) !== hit.max) hit = undefined;
+    }
+    if (!hit) {
+      hit = { max: 0, at: null };
+      const found = hit;
+      api.forEachNode((node) => {
+        const v = api.getCellValue({ rowNode: node, colKey: colId });
+        if (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) > found.max) (found.max = Math.abs(v)), (found.at = node.id ?? null);
+      });
+      this.cache.set(colId, hit);
+    }
+    return hit.max;
   }
-  return max;
+
+  private note(b: Batch<unknown>) {
+    if (b.reload) return this.cache.clear();
+    const x = this.x!;
+    for (const [colId, hit] of this.cache) {
+      if (hit.at != null && b.removed?.includes(hit.at)) {
+        this.cache.delete(colId);
+        continue;
+      }
+      for (let i = 0; i < b.rows.length; i++) {
+        const v = x.value(colId, b.rows[i]);
+        const size = typeof v === 'number' && Number.isFinite(v) ? Math.abs(v) : 0;
+        if (size >= hit.max) (hit.max = size), (hit.at = b.ids[i]!);
+        else if (b.ids[i] === hit.at) {
+          this.cache.delete(colId);
+          break;
+        }
+      }
+    }
+  }
 }
 
 type CellsSource = (colId: string) => CellSettings | undefined;
@@ -128,7 +163,7 @@ function sparkline(values: readonly number[]): SVGSVGElement {
  * data bar, badge (the size of the last change), a heat tint by the value's size, and a sparkline
  * of recent values. Reads its settings when it renders, so a change needs only a cell refresh.
  */
-function makePartsRenderer(cellsOf: CellsSource, historyOf: HistorySource) {
+function makePartsRenderer(cellsOf: CellsSource, historyOf: HistorySource, maxOf: ColumnMax) {
   return class CellParts implements ICellRendererComp {
     private gui = document.createElement('span');
     private parts: readonly CellPart[] = [];
@@ -169,7 +204,7 @@ function makePartsRenderer(cellsOf: CellsSource, historyOf: HistorySource) {
           const color = value == null ? undefined : cells?.pills?.[String(value)];
           if (color) el.style.setProperty('--wt-dg-pill', color);
         } else if (part === 'heat') {
-          const max = typeof value === 'number' ? columnMax(params.api, colId) : 0;
+          const max = typeof value === 'number' ? maxOf.get(params.api, colId) : 0;
           el.style.setProperty('--wt-dg-heat', String(max ? Math.min(1, Math.abs(value as number) / max) : 0));
           el.dataset.sign = String(Math.sign(Number(value) || 0));
         } else if (part === 'spark') {
@@ -184,7 +219,7 @@ function makePartsRenderer(cellsOf: CellsSource, historyOf: HistorySource) {
           el.dataset.sign = String(Math.sign(this.delta));
         } else if (part === 'bar') {
           const of = cells?.barOf && params.node ? params.api.getCellValue({ rowNode: params.node, colKey: cells.barOf }) : undefined;
-          const max = typeof value !== 'number' ? 0 : cells?.barOf ? (typeof of === 'number' ? Math.abs(of) : 0) : columnMax(params.api, colId);
+          const max = typeof value !== 'number' ? 0 : cells?.barOf ? (typeof of === 'number' ? Math.abs(of) : 0) : maxOf.get(params.api, colId);
           const fill = document.createElement('span');
           fill.style.width = `${max ? Math.min(100, Math.round((Math.abs(value as number) / max) * 100)) : 0}%`;
           el.dataset.sign = String(Math.sign(Number(value) || 0));
@@ -258,6 +293,7 @@ export class ColumnSync {
     this.renderer = makePartsRenderer(
       (id) => columnOf(id)?.cells,
       (id, row) => (expressions && row ? this.history.get(id)?.get(expressions.rowId(row)) : undefined),
+      new ColumnMax(expressions),
     );
     expressions?.onBatch((b) => this.record(b.rows, b.reload));
   }
@@ -345,9 +381,10 @@ export class ColumnSync {
     if (column?.cells?.flash) want.enableCellChangeFlash = true;
     const ticks = column?.cells?.flash === 'tick' ? this.tickRules(id) : undefined;
 
-    if (this.store && writesNumbers(f)) {
+    if (this.store && (writesNumbers(f) || this.expressions?.hasFormatRules(id))) {
       const store = this.store;
-      want.valueFormatter = this.callback(`vf:${id}`, own.valueFormatter, () => numberFormatter(store, own.valueFormatter));
+      const x = this.expressions;
+      want.valueFormatter = this.callback(`vf:${id}`, own.valueFormatter, () => numberFormatter(store, own.valueFormatter, x && ((col, row) => x.formatFor(col, row))));
     }
 
     // Cell styles. Sign colors depend on the value, and so does a column's own style callback.

@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { parse } from './expr/syntax';
 import { optionIssue } from './options/check';
-import { columnFormatSchema, cssColor, textFormatSchema, type ColumnFormat, type TextFormat } from './format';
+import { columnFormatSchema, cssColor, textFormatSchema, valueFormatSchema, type ColumnFormat, type TextFormat, type ValueFormat } from './format';
 
 export const LAYOUT_SCHEMA_VERSION = 1;
 
@@ -190,6 +190,8 @@ export interface Rule {
   flash?: true;
   /** A colored corner on the styled cells (the first cell of a row), to draw the eye without restyling. */
   mark?: string;
+  /** How the matched cells write their numbers, over the column's own format (cells rules only). */
+  format?: ValueFormat;
 }
 
 /** Grid colors a layout can set, each with a light and a dark value. */
@@ -383,6 +385,7 @@ export const ruleSchema: z.ZodType<Rule> = z.strictObject({
   stop: z.literal(true).optional(),
   flash: z.literal(true).optional(),
   mark: cssColor.optional(),
+  format: valueFormatSchema.optional(),
 });
 
 export const layoutSchema: z.ZodType<Layout> = z.strictObject({
