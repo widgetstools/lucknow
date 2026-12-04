@@ -227,18 +227,16 @@ function numberFormatter<TData>(store: FormatStore, original: ColDef<TData>['val
 }
 
 /** Adds the sign classes (`wt-fmt-pos`, `wt-fmt-neg`) to the column's own cell class rules. */
-function signRules<TData>(store: FormatStore, original: ColDef<TData>['cellClassRules']): Marked<CellClassRules<TData>> {
+function signRules<TData>(store: FormatStore, original: ColDef<TData>['cellClassRules']): CellClassRules<TData> {
   const signOf = (p: { value: unknown; colDef: ColDef<TData>; column?: { getColId(): string } | null }) => {
     const id = p.column?.getColId() ?? p.colDef.colId ?? p.colDef.field;
     return store.get(id as string)?.signColors && typeof p.value === 'number' ? Math.sign(p.value) : 0;
   };
-  const rules: Marked<CellClassRules<TData>> = {
-    ...original,
-    'wt-fmt-pos': (p) => signOf(p as never) > 0,
-    'wt-fmt-neg': (p) => signOf(p as never) < 0,
-  };
-  rules[WRAPPED] = store;
-  return rules;
+  const pos: Marked<(p: unknown) => boolean> = (p) => signOf(p as never) > 0;
+  // Marked on the rule, not the object: the grid hands back a copy of `cellClassRules` from
+  // getColumnDefs(), without symbol keys, but the same functions.
+  pos[WRAPPED] = store;
+  return { ...original, 'wt-fmt-pos': pos, 'wt-fmt-neg': (p) => signOf(p as never) < 0 };
 }
 
 /**
@@ -261,9 +259,9 @@ export function syncNumberFormatters<TData>(api: GridApi<TData>, store: FormatSt
       if (col !== own) changed = true;
       if (!hasNumberFormat(store.get(col.colId ?? col.field))) return col;
       const formatter = col.valueFormatter as Marked<ValueFormatterFunc<TData>> | undefined;
-      const rules = col.cellClassRules as Marked<CellClassRules<TData>> | undefined;
+      const pos = col.cellClassRules?.['wt-fmt-pos'] as Marked<object> | undefined;
       const needsFormatter = formatter?.[WRAPPED] !== store;
-      const needsRules = rules?.[WRAPPED] !== store;
+      const needsRules = pos?.[WRAPPED] !== store;
       if (!needsFormatter && !needsRules) return col;
       changed = true;
       return {
@@ -297,10 +295,22 @@ export function bindFormats<TData>(
   writeCss();
   syncNumberFormatters(api, store, sync);
 
+  // The guard keeps the update it makes from starting another round, should a check ever miss.
+  let syncing = false;
+  const resync = () => {
+    if (syncing) return;
+    syncing = true;
+    try {
+      syncNumberFormatters(api, store, sync);
+    } finally {
+      syncing = false;
+    }
+  };
+
   const unsubscribe = store.subscribe((change) => {
     writeCss();
     if (api.isDestroyed()) return;
-    syncNumberFormatters(api, store, sync);
+    resync();
     // Number formats and sign classes are read as cells render; repaint only the changed columns.
     const columns = change.columns.filter((id) => api.getColumn(id));
     if (columns.length) api.refreshCells({ columns, force: true });
@@ -308,13 +318,12 @@ export function bindFormats<TData>(
 
   // Columns replaced through the API (setGridOption('columnDefs', …)) get their formatters back.
   // Idempotent: the update it may make finds every formatter in place and stops there.
-  const onNewColumns = () => syncNumberFormatters(api, store, sync);
-  api.addEventListener('newColumnsLoaded', onNewColumns);
+  api.addEventListener('newColumnsLoaded', resync);
 
   return () => {
     unsubscribe();
     style.remove();
-    if (!api.isDestroyed()) api.removeEventListener('newColumnsLoaded', onNewColumns);
+    if (!api.isDestroyed()) api.removeEventListener('newColumnsLoaded', resync);
   };
 }
 
