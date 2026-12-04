@@ -257,9 +257,10 @@ with only row data. The seed's `gridOptions` (plain JSON) apply under the app's 
 
 ## Customizing a column (Grid Studio)
 
-With the `studio` prop, a column can be customized in an inspector docked beside the grid: from
+With the `studio` prop, a column can be customized in a sheet over the right edge of the grid: from
 "Customize column…" in the column menu, the Customize button in the main toolbar, or ⌘I (Ctrl+I)
-on the focused cell. The inspector is
+on the focused cell. While it is open, clicking a cell in another column switches it to that
+column. The sheet is
 [`@widgetstools/datagrid-studio`](../datagrid-studio/README.md), loaded only when it first opens.
 
 Everything it changes is part of the layout, so it is undoable, counted as unsaved changes and

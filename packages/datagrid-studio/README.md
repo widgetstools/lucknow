@@ -1,6 +1,6 @@
 # @widgetstools/datagrid-studio
 
-Grid Studio for [`@widgetstools/datagrid`](../datagrid/README.md): the column inspector, built from
+Grid Studio for [`@widgetstools/datagrid`](../datagrid/README.md): the column sheet, built from
 shadcn/ui components (Radix + Tailwind) with the design system's tokens. The grid loads it the
 first time it opens, so apps that never customize a column never download it.
 
@@ -8,7 +8,7 @@ first time it opens, so apps that never customize a column never download it.
 <DataGrid gridId="orders-blotter" seed={seed} studio={() => import('@widgetstools/datagrid-studio')} />
 ```
 
-The inspector is styled with Tailwind classes, so the app's Tailwind build must scan this
+The sheet is styled with Tailwind classes, so the app's Tailwind build must scan this
 package, next to the design system's Tailwind setup:
 
 ```css
@@ -17,24 +17,32 @@ package, next to the design system's Tailwind setup:
 @source '../node_modules/@widgetstools/datagrid-studio/src';
 ```
 
-## The column inspector
+## The column sheet
 
-Tabs for the header, the cells, the number format and the column's JSON, in collapsible sections
-of labelled rows. A dot marks every row that differs from the default; click it to reset the row.
-The footer counts the column's unsaved changes (click for the list), resets the column, and closes.
-Every control makes one layout operation (see `@widgetstools/grid-config`), so ⌘Z / ⇧⌘Z undo and
-redo inside the panel, and Escape closes it. Text fields change the layout on Enter or when you
-leave them.
+A sheet over the right edge of the grid, for one column at a time; clicking a cell in another
+column switches it to that column. Its header picks the column, applies a preset number format,
+and holds the ⋯ menu (Edit as JSON, Reset column). Below, two tabs with the same sections:
+
+- **Cells**: number format (numeric columns), text, fill and alignment, borders, cell parts.
+- **Header**: label, tooltip and icon, text, fill and alignment, borders, header parts.
+
+There is no preview: every change applies to the grid at once, so the grid is the preview. A
+changed row shows its label in full color and a reset button. The footer counts the column's unsaved
+changes (click for the list by area) and closes the sheet. Every control makes one layout operation
+(see `@widgetstools/grid-config`), so ⌘Z / ⇧⌘Z undo and redo inside the sheet. Text fields change
+the layout on Enter or when you leave them; Escape in a text field puts the text back, and Escape
+elsewhere closes the sheet.
 
 `ColumnInspector` takes the grid's `LayoutController`, the columns it can switch between, the
 column shown, and `onColumnChange` / `onClose`. It depends on `@widgetstools/grid-config` only.
 
 ## Pieces
 
-- `src/ui`: shadcn/ui components in the studio's dense sizes (Button, Input, Label, Tabs,
-  Accordion, ToggleGroup, Select, Switch, Checkbox, Popover, Tooltip, Badge, Textarea).
-- `src/composites`: what the editors share: `FieldRow` (label, change dot, reset), `StyleFields`,
+- `src/ui`: shadcn/ui components in the studio's dense sizes (Button, Input, Label, Tabs, Sheet,
+  DropdownMenu, ToggleGroup, Select, Switch, Checkbox, Popover, Tooltip, Badge, Textarea).
+- `src/composites`: what the editors share: `FieldRow` and `Section` (label, reset), `StyleFields`,
   `ColorField` (token swatches or any CSS color), `BorderEditor` (per side), `OrderedList` (drag by
-  the grip, or Alt+↑/↓), `ChangeList`, `Stepper`, `AlignField`, `CommitInput`.
+  the grip, or Alt+↑/↓), `Stepper`, `AlignField`, `CommitInput`.
+- `src/lib/changes.ts`: which properties differ from the saved layout, for the footer's list.
 
 `npm test`, `npm run typecheck`, `npm run build` (from this folder, or with `-w @widgetstools/datagrid-studio`).
