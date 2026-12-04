@@ -1,6 +1,7 @@
 import type { GridApi } from 'ag-grid-community';
 import { createContext, useContext } from 'react';
 
+import type { AlertCenter } from './alerts';
 import type { EditJournal } from './edits';
 import type { FormatStore } from './format';
 import type { RowViews } from './views';
@@ -16,7 +17,9 @@ export interface DataGridContextValue<TData = any> {
   layouts: LayoutSession | null;
   /** Every cell edit with its before and after, undo and redo, and bulk edits over the selection. */
   journal: EditJournal<TData>;
-  /** Saved filters (pills): which are on, their live counts, and toggling them. */
+  /** Alert notices: the log, unread count, pause, and the toasts they let through. */
+  alerts: AlertCenter;
+  /** Saved filters (pills): which are on, their live counts, and toggling them; and the row link. */
   views: RowViews<TData>;
   /** Creates the row the edit toolbar's Add button inserts (the `newRow` prop, or `{}`). */
   newRow: () => Partial<TData>;

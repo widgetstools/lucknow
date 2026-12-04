@@ -5,13 +5,14 @@ import { AllEnterpriseModule, LicenseManager } from 'ag-grid-enterprise';
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { DataGridContext, type DataGridContextValue } from './context';
-import { groupOf, parseSeed, type LayoutController, type Seed } from '@widgetstools/grid-config';
+import { ALERT_TOAST_LIMIT, groupOf, parseSeed, type LayoutController, type Seed } from '@widgetstools/grid-config';
 
 import { AlertCenter, AlertWatcher } from './alerts';
 import { bindColumns, ColumnSync, ownColumnName } from './columns';
 import { EditingDefs } from './editing';
 import { EditJournal } from './edits';
 import { RowViews } from './views';
+import { gridLinks } from './links';
 import { ExpressionRuntime } from './expressions';
 import { FormatStore } from './format';
 import { OptionSync } from './options';
@@ -94,7 +95,7 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
   // Grid Studio: the column inspector, loaded the first time it opens.
   const [expressions] = useState(() => new ExpressionRuntime(() => formats.layout.layout));
   // Alerts and edit warnings: the toasts, the app's onAlert and the studio's log all hear them.
-  const [alerts] = useState(() => new AlertCenter());
+  const [alerts] = useState(() => new AlertCenter(() => formats.layout.layout.alertLimit ?? ALERT_TOAST_LIMIT));
   const [editing] = useState(
     () =>
       new EditingDefs(expressions, (w) =>
@@ -191,6 +192,8 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
     const detachExcel = excel.attach(created, el);
     const detachJournal = journal.attach(created, el);
     const detachViews = views.attach(created, formats.subscribe);
+    // Other grids on the page can follow the row focused here.
+    const unregister = p.gridId ? gridLinks.register(p.gridId, typeof p.title === 'string' ? p.title : p.gridId, created) : undefined;
     const alertWatcher = new AlertWatcher<TData>(expressions, created, alerts);
     const unhearAlerts = alerts.subscribe((n) => n && propsRef.current.onAlert?.(n));
     const onCommitted = (e: { colDef: { colId?: string; field?: string }; column: { getColId(): string }; data: unknown; source?: string }) =>
@@ -218,6 +221,7 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
       detachExcel();
       detachJournal();
       detachViews();
+      unregister?.();
       unhearTheme();
       detachTheme();
       unbindColumns();
@@ -286,6 +290,8 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
   // convention) also switches the grid's AG Grid theme mode.
   useEffect(() => (colorScheme ? undefined : syncAgGridThemeMode()), [colorScheme]);
 
+  useEffect(() => () => alerts.destroy(), [alerts]);
+
   // One context value per grid. `newRow` and `exportFileName` are read from the latest props when
   // a toolbar uses them, so changing them never re-renders the toolbars.
   const context = useMemo<DataGridContextValue<TData>>(
@@ -295,13 +301,14 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
       layouts,
       journal,
       views,
+      alerts,
       openInspector: Inspector ? openInspector : null,
       newRow: () => propsRef.current.newRow?.() ?? {},
       get exportFileName() {
         return propsRef.current.exportFileName ?? 'export';
       },
     }),
-    [api, formats, layouts, journal, views, Inspector, openInspector],
+    [api, formats, layouts, journal, views, alerts, Inspector, openInspector],
   );
 
   // Read when the palette opens: which exports there are, whether editing is on, unsaved changes.
@@ -355,6 +362,7 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
                 expressions={expressions}
                 alerts={watcher ? { center: alerts, test: (id) => watcher.test(id) } : undefined}
                 gridOptions={{ value: (name) => (api.isDestroyed() ? undefined : api.getGridOption(name as never)) }}
+                linkable={() => gridLinks.list().filter((g) => g.id !== propsRef.current.gridId)}
                 onColumnChange={setInspecting}
                 onColumnState={(colId, patch) => api.applyColumnState({ state: [{ colId, ...patch }] })}
                 onClose={() => {

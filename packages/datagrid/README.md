@@ -180,7 +180,7 @@ These are merged under your `gridOptions`, so anything you set wins:
 
 ## The toolbars
 
-**Main.** Title and row count; Columns and Filters buttons that open the side bar panels (only shown
+**Main.** Title and row count; the alerts bell; Columns and Filters buttons that open the side bar panels (only shown
 when a side bar is configured); Autosize, Fit and Reset for column layout; CSV and Excel export
 (each shown only when its AG Grid module is registered).
 
@@ -343,6 +343,16 @@ A fired alert shows a toast over the grid's bottom right corner (info 5 s, warni
 dismissed) with Show row and Snooze 10 min, may flash its row, goes to the log in the Alerts panel
 (the latest 500), and calls `onAlert`. Sound and desktop notifications are the app's to add there.
 
+A fast market can't flood the toasts: at most five every 10 seconds (the layout's `alertLimit`, set
+under the Alerts panel's list). What that holds back comes as one toast when a slot frees ("42 alerts:
+Price jump 40, Big fill 2", at the highest severity among them), and while alerts keep coming they
+keep being summed up, once every 10 seconds, until a quiet 10 seconds. The **bell** on the main toolbar
+(once the layout has alerts or a notice was logged) counts what came since it was last opened, lists
+the latest 20 (a click shows the row) and has **Pause toasts**: alerts still fire and are logged and
+counted, and turning it off shows one toast for what came meanwhile. `onAlert` still hears every
+notice. `useDataGrid().alerts` is the `AlertCenter`: `log`, `unread`, `markRead()`, `paused`,
+`pause(on)`, `onToast(fn)` and `onChange(fn)`.
+
 `AlertWatcher` checks row alerts for at most `ALERT_BUDGET_MS` (2 ms) a frame and leaves the rest
 of a batch for the next frame, so a burst never blocks the page. With 20 row alerts on a 50,000-row
 book, a 500-row transaction checks 25–35 rows in the first 2 ms and the rest over the next 8–9 frames (about 2 ms each)
@@ -411,6 +421,21 @@ for while it holds, and **Delete** removes rows from the grid as they arrive or 
 (`[Qty] = 0`). Both sit on the grid's external filter and transactions, next to the app's own
 `isExternalFilterPresent` and `doesExternalFilterPass`, which still apply. `useDataGrid().views` is the
 `RowViews`: `isOn(id)`, `toggle(id)`, `count(id)` and `subscribe(fn)`, for your own pills.
+
+## Linked grids
+
+A grid can follow the row picked in another grid on the page: the layout's `link` names that grid's
+`gridId` and which columns must match (`{ grid: 'orders-blotter', match: [{ column: 'orderId', from:
+'orderId' }], empty: 'none' }`), so clicking an order (or moving to it with the arrow keys) shows its
+fills. Every `<DataGrid>` with a `gridId` publishes its focused row through `gridLinks`; the follower
+filters on its external filter, with its pills and rules. A chip in the follower's quick filter bar names
+the grid and the row ("Orders ORD-000012"); clicking it shows every row until it is clicked again.
+`empty` says what shows before a row is picked: every row (the default) or none. The studio's Saved
+filters panel sets it up ("Follow another grid"), and the link is saved with the layout. The demo's
+Fills grid follows its Orders grid this way.
+
+`test/visual/links.test.tsx` checks clicking an order and arrowing to the next one in the Fills grid,
+and a flood of 200 alerts: a few toasts, 200 on the bell, and pause.
 
 `test/visual/views.test.tsx` checks a pill's live count and one-click filter on 2,000 rows, leave-out
 and delete rules on live updates, and typed filters saved as a pill.
@@ -502,8 +527,9 @@ callback replaces ours).
 ## Exports
 
 - `DataGrid` and its props type `DataGridProps`
-- `useDataGrid()` returns `{ api, formats, layouts, journal, views, openInspector, newRow, exportFileName }` inside `<DataGrid>`
-- `RowViews` (saved filters and row rules), and `TypedFloatingFilter` with `typedFilterKind(colDef)` for typed filters on your own columns
+- `useDataGrid()` returns `{ api, formats, layouts, journal, views, alerts, openInspector, newRow, exportFileName }` inside `<DataGrid>`
+- `AlertBell`; `gridLinks` (the page's `GridLinks`: `register`, `row(id)`, `list()`, `subscribe`) and the `LinkableGrid` and `PickedRow` types
+- `RowViews` (saved filters, row rules and the row link), and `TypedFloatingFilter` with `typedFilterKind(colDef)` for typed filters on your own columns
 - `EditJournal` and its types `EditPlan`, `EditCell`, `EditSource`, `JournalEntry`
 - Grid Studio: the `StudioModule` and `ColumnInspectorProps` types and `headerTemplate`
 - Toolbar pieces: `Toolbar`, `ToolbarButton`, `ToolbarGroup`, `ToolbarSeparator`, `ToolbarSpacer`, `Icons`

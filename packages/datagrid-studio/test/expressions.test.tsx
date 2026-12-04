@@ -94,10 +94,14 @@ function setup(request: StudioRequest) {
     expressions: fakeExpressions(controller),
     alerts,
     gridOptions: { value: (name: string) => ({ rowHeight: 25, tooltipTrigger: 'hover', animateRows: true })[name] },
+    linkable: () => [{ id: 'orders', name: 'Orders', columns: [{ id: 'orderSymbol', name: 'Symbol' }, { id: 'side', name: 'Side' }] }],
   });
   const { rerender } = render(<ColumnInspector {...props()} />);
   return { controller, alerts, colId: () => colId };
 }
+
+/** Every live status line's text: the expression's, and the Alerts list's toast limit. */
+const statusText = () => screen.getAllByRole('status').map((e) => e.textContent).join(' ');
 
 /** Types into the CodeMirror editor named `label`, replacing its text. */
 function typeExpr(label: string, text: string) {
@@ -241,7 +245,7 @@ describe('Alerts', () => {
     expect(alert()).toMatchObject({ id: 'alert-1', scope: 'row', when: 'FALSE', severity: 'warning' });
 
     typeExpr('Condition', '[Notional] > 1000');
-    expect(screen.getByRole('status').textContent).toContain('matches 2 of 3 rows');
+    expect(statusText()).toContain('matches 2 of 3 rows');
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
     expect(alert().when).toBe('[Notional] > 1000');
 
@@ -259,10 +263,10 @@ describe('Alerts', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Whole book' }));
     expect(screen.getByText(/saved condition doesn’t run/)).toBeTruthy();
     typeExpr('Condition', '[Notional] > 1');
-    expect(screen.getByRole('status').textContent).toMatch(/reads totals, not a row/);
+    expect(statusText()).toMatch(/reads totals, not a row/);
     expect((screen.getByRole('button', { name: 'Apply' }) as HTMLButtonElement).disabled).toBe(true);
     typeExpr('Condition', 'TRUE');
-    expect(screen.getByRole('status').textContent).toContain('true now');
+    expect(statusText()).toContain('true now');
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Test now' }));
@@ -413,5 +417,28 @@ describe('Condition builder', () => {
     expect(within(screen.getByRole('list', { name: 'Saved filters' })).getByText('2')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Delete filter' }));
     expect(controller.layout.views).toBeUndefined();
+  });
+
+  it('follows a row picked in another grid, column by column', () => {
+    const { controller } = setup({ section: 'filters' });
+    fireEvent.click(screen.getByRole('button', { name: 'Follow another grid' }));
+    pick('Grid to follow', 'Orders');
+    // Starts from a column both grids have.
+    expect(controller.layout.link).toEqual({ grid: 'orders', match: [{ column: 'side', from: 'side' }] });
+    pick("This grid's column 1", 'Symbol');
+    pick('Their column 1', 'Symbol');
+    fireEvent.click(screen.getByRole('radio', { name: 'No rows' }));
+    expect(controller.layout.link).toEqual({ grid: 'orders', match: [{ column: 'symbol', from: 'orderSymbol' }], empty: 'none' });
+    expect(screen.getByRole('button', { name: 'Follows Orders' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop following' }));
+    expect(controller.layout.link).toBeUndefined();
+  });
+
+  it('limits alert toasts from the Alerts panel', () => {
+    const { controller } = setup({ section: 'alerts' });
+    fireEvent.click(screen.getByRole('button', { name: 'More toasts' }));
+    expect(controller.layout.alertLimit).toBe(2);
+    fireEvent.click(screen.getByRole('button', { name: 'More toasts' }));
+    expect(controller.layout.alertLimit).toBe(3);
   });
 });

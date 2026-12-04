@@ -13,6 +13,9 @@
             { "id": "big", "name": "Big tickets", "when": "[Notional] >= 1000000", "color": "var(--warning, #d4a017)" },
             { "id": "aapl-sells", "name": "AAPL sells", "when": "[Symbol] = \"AAPL\" AND [Side] = \"SELL\"" }
           ],
+          "alerts": [
+            { "id": "price-jump", "name": "Price jump", "scope": "row", "when": "ABS(PCT_CHANGE([Price])) >= 0.2%", "severity": "info", "message": "{Symbol} {Order} moved {PCT_CHANGE([Price]):+0.00%}" }
+          ],
           "columns": {
             "qty": { "format": { "thousands": true, "decimals": 0 } },
             "price": { "format": { "decimals": 2, "thousands": true } },
@@ -47,6 +50,21 @@
             "qty": { "format": { "thousands": true, "decimals": 0, "fontSize": 11 } },
             "price": { "format": { "decimals": 2, "fontSize": 11 } },
             "notional": { "format": { "numberStyle": "number", "thousands": true, "decimals": 0, "fontSize": 11 } }
+          }
+        }
+      ]
+    },
+    "order-fills": {
+      "gridOptions": { "rowHeight": 28 },
+      "defaultLayout": "fills-default",
+      "layouts": [
+        {
+          "id": "fills-default",
+          "name": "Fills of the order",
+          "link": { "grid": "orders-blotter", "match": [{ "column": "orderId", "from": "orderId" }], "empty": "none" },
+          "columns": {
+            "qty": { "format": { "thousands": true, "decimals": 0 } },
+            "price": { "format": { "decimals": 2, "thousands": true } }
           }
         }
       ]

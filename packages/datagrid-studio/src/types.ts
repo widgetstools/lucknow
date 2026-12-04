@@ -32,6 +32,13 @@ export interface StudioRequest {
   after?: string;
 }
 
+/** Another grid on the page that a row link can follow. */
+export interface LinkableGrid {
+  id: string;
+  name: string;
+  columns: { id: string; name: string }[];
+}
+
 /** The grid's options as they are now, set by the app, the layout or AG Grid's defaults. */
 export interface StudioGridOptions {
   value(name: string): unknown;

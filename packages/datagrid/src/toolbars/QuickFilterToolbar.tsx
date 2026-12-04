@@ -3,6 +3,7 @@ import { filterModelExpression, type View } from '@widgetstools/grid-config';
 import { memo, useEffect, useId, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 
 import { useDataGrid } from '../context';
+import type { RowViews } from '../views';
 import { Icons } from '../icons';
 import { countRows, useGridState } from '../useGridState';
 import { MenuLabel, ToolbarMenu } from './Menu';
@@ -99,6 +100,7 @@ export const QuickFilterToolbar = memo(function QuickFilterToolbar() {
       <span className="wt-dg-muted" aria-live="polite">
         {filtered ? `${nf.format(counts.shown)} of ${nf.format(counts.total)} rows` : `${nf.format(counts.total)} rows`}
       </span>
+      <LinkChip state={views.linkState()} onToggle={(on) => views.follow(on)} />
       {(layout.views ?? []).length > 0 && (
         <div className="wt-dg-pills" role="group" aria-label="Saved filters">
           {layout.views!.map((v) => (
@@ -136,6 +138,24 @@ function Pill({ view, on, count, onToggle }: { view: View; on: boolean; count: n
       <span className="wt-dg-pill-dot" aria-hidden="true" />
       {view.name}
       <span className="wt-dg-pill-count">{count === undefined ? '…' : nf0.format(count)}</span>
+    </button>
+  );
+}
+
+/** The grid this one follows: the row picked there; click to stop following for now, or follow again. */
+function LinkChip({ state, onToggle }: { state: ReturnType<RowViews['linkState']>; onToggle: (on: boolean) => void }) {
+  if (!state) return null;
+  return (
+    <button
+      type="button"
+      className="wt-dg-pill is-link"
+      aria-pressed={state.on}
+      title={state.on ? `Shows the rows of the row picked in ${state.name}. Click to show every row` : `Click to follow the row picked in ${state.name} again`}
+      onClick={() => onToggle(!state.on)}
+    >
+      <Icons.link />
+      {state.name}
+      <span className="wt-dg-pill-count">{state.row ?? 'no row picked'}</span>
     </button>
   );
 }

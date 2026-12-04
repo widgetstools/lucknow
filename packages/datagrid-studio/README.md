@@ -100,8 +100,9 @@ function) the Alerts panel; with `gridOptions` the Grid options panel. It depend
   AlertDialog).
 - `ColumnInspector.tsx` (the studio and the column editor), `ColumnTree.tsx` (the column list),
   `GroupEditor.tsx`, `RulesPanel.tsx` (rule list and editor), `CalculatedEditor.tsx`,
-  `EditingTab.tsx`, `AlertsPanel.tsx` (alert list, log and editor), `FiltersPanel.tsx` (saved
-  filters with live counts, and their editor), `OptionsPanel.tsx`,
+  `EditingTab.tsx`, `AlertsPanel.tsx` (alert list with the toast limit, log and editor), `FiltersPanel.tsx` (saved
+  filters with live counts, their editor, and the link to another grid: which grid, which columns
+  match, and what shows before a row is picked; it needs the `linkable` prop), `OptionsPanel.tsx`,
   `CommandPalette.tsx`, `types.ts`.
 - `src/composites`: what the editors share: `StudioShell` (the sheet, list pane and editor header
   and footer), `TextSections` (text, fill and alignment), `FieldRow` and `Section` (label, reset), `StyleFields`,

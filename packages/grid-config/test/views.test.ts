@@ -114,3 +114,28 @@ describe('column filters as a condition', () => {
     expect(() => expressionSchema.parse(r.when)).not.toThrow();
   });
 });
+
+describe('row links and alert delivery', () => {
+  const base = emptyLayout();
+
+  it('saves a link to another grid, and takes it off', () => {
+    const link = { grid: 'orders', match: [{ column: 'orderId', from: 'orderId' }], empty: 'none' as const };
+    const op = parseOp({ op: 'link.set', link });
+    const linked = applyOp(base, op);
+    expect(linked.link).toEqual(link);
+    expect(explainOp(op)).toBe('Follows rows of “orders”');
+    expect(diffLayouts(base, linked)[0]).toMatchObject({ kind: 'added', subject: 'Linked grid', detail: 'orders: orderId = orderId' });
+    expect(applyOp(linked, parseOp({ op: 'link.set', link: null })).link).toBeUndefined();
+    expect(parseLayout(JSON.parse(JSON.stringify(linked))).link).toEqual(link);
+    expect(() => parseOp({ op: 'link.set', link: { grid: 'orders', match: [] } })).toThrow();
+  });
+
+  it('limits alert toasts', () => {
+    const op = parseOp({ op: 'alert.limit', limit: 3 });
+    const limited = applyOp(base, op);
+    expect(limited.alertLimit).toBe(3);
+    expect(explainOp(op)).toBe('At most 3 alert toasts every 10 seconds');
+    expect(applyOp(limited, parseOp({ op: 'alert.limit', limit: null })).alertLimit).toBeUndefined();
+    expect(() => parseOp({ op: 'alert.limit', limit: 0 })).toThrow();
+  });
+});

@@ -30,6 +30,7 @@ import {
   editCheckSchema,
   editKeySchema,
   viewSchema,
+  rowLinkSchema,
   RULE_TARGETS,
   type RuleTarget,
   type View,
@@ -1023,6 +1024,36 @@ export const viewRemove = defineOp(
   },
 );
 
+/* ───────────── Row link and alert delivery ───────────── */
+
+/** Follows a row picked in another grid, or stops (null). */
+export const linkSet = defineOp(
+  'link.set',
+  { link: rowLinkSchema.nullable() },
+  {
+    apply: (layout, op) => {
+      if (sameJson(layout.link ?? null, op.link)) return layout;
+      const { link: _l, ...rest } = layout;
+      return op.link ? { ...rest, link: op.link } : rest;
+    },
+    explain: (op) => (op.link ? `follows rows of “${op.link.grid}”` : 'stops following another grid'),
+  },
+);
+
+/** At most this many alert toasts every 10 seconds; null for the default. */
+export const alertLimit = defineOp(
+  'alert.limit',
+  { limit: z.number().int().min(1).max(50).nullable() },
+  {
+    apply: (layout, op) => {
+      if ((layout.alertLimit ?? null) === op.limit) return layout;
+      const { alertLimit: _a, ...rest } = layout;
+      return op.limit === null ? rest : { ...rest, alertLimit: op.limit };
+    },
+    explain: (op) => (op.limit === null ? 'alert toasts limit reset' : `at most ${op.limit} alert toasts every 10 seconds`),
+  },
+);
+
 /* ───────────── Theme ───────────── */
 
 const THEME_NAMES: Record<(typeof THEME_COLORS)[number], string> = {
@@ -1125,6 +1156,8 @@ export const OPERATIONS = [
   themeUpdate,
   viewSave,
   viewRemove,
+  linkSet,
+  alertLimit,
   editUpdate,
   editSaveKey,
   editRemoveKey,

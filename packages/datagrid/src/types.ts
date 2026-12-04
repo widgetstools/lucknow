@@ -39,6 +39,8 @@ export interface ColumnInspectorProps {
   alerts?: StudioAlerts;
   /** The grid's options as they are now, for the Grid options panel. */
   gridOptions?: StudioGridOptions;
+  /** The other grids on the page, for a row link: their ids, names and columns. */
+  linkable?: () => { id: string; name: string; columns: { id: string; name: string }[] }[];
 }
 
 /** One alert that fired, or a warning check on an edit. */
@@ -52,6 +54,8 @@ export interface AlertNotice {
   at: number;
   /** The row it is about. */
   rowId?: string;
+  /** A summary of this many notices held back by the toast limit or a pause. */
+  count?: number;
 }
 
 /** The grid's alerts as the studio sees them. */

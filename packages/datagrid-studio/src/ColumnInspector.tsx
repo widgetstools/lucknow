@@ -53,9 +53,9 @@ import { GroupEditor } from './GroupEditor';
 import { OptionsPanel } from './OptionsPanel';
 import { TemplatesSection } from './Templates';
 import { columnChanges, type ColumnChange } from './lib/changes';
-import { FilterEditor, FilterList } from './FiltersPanel';
+import { FilterEditor, FilterList, LINK_ITEM, LinkEditor } from './FiltersPanel';
 import { RuleEditor, RuleList } from './RulesPanel';
-import type { ColumnStatePatch, InspectorColumn, StudioAlerts, StudioExpressions, StudioGridOptions, StudioRequest } from './types';
+import type { ColumnStatePatch, InspectorColumn, LinkableGrid, StudioAlerts, StudioExpressions, StudioGridOptions, StudioRequest } from './types';
 import { Button } from './ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
@@ -85,6 +85,8 @@ export interface ColumnInspectorProps {
   alerts?: StudioAlerts;
   /** The grid's options as they are now. Without it there is no Grid options panel. */
   gridOptions?: StudioGridOptions;
+  /** The other grids on the page, for a row link. */
+  linkable?: () => LinkableGrid[];
 }
 
 /** Rules, alerts, grid options (an option to show), or a calculated column (an id, or null for a new one placed after `after`). */
@@ -139,7 +141,7 @@ type View = 'cells' | 'header' | 'editing' | 'json';
  * columns. Every control is one layout operation, applied at once, so ⌘Z undoes it and Save in the
  * layout menu keeps it; showing, pinning and sizing are grid state, saved with the layout too.
  */
-export function ColumnInspector({ controller, columns, colId, onColumnChange, onClose, onColumnState, request, expressions, alerts, gridOptions }: ColumnInspectorProps) {
+export function ColumnInspector({ controller, columns, colId, onColumnChange, onClose, onColumnState, request, expressions, alerts, gridOptions, linkable }: ColumnInspectorProps) {
   useSyncExternalStore(controller.subscribe, () => controller.version);
   const [listOpen, setListOpen] = useState(!!request?.list);
   const [groupId, setGroupId] = useState<string | null>(request?.group ?? null);
@@ -203,7 +205,13 @@ export function ColumnInspector({ controller, columns, colId, onColumnChange, on
           onKeyDown={onKeyDown}
           list={
             section.kind === 'filters' ? (
-              <FilterList controller={controller} expressions={expressions} selected={view?.id ?? null} onSelect={(id) => setSection({ kind: 'filters', id })} />
+              <FilterList
+                controller={controller}
+                expressions={expressions}
+                linkable={linkable}
+                selected={section.id === LINK_ITEM ? LINK_ITEM : (view?.id ?? null)}
+                onSelect={(id) => setSection({ kind: 'filters', id })}
+              />
             ) : section.kind === 'rules' ? (
               <RuleList controller={controller} expressions={expressions} selected={rule?.id ?? null} onSelect={(id) => setSection({ kind: 'rules', id })} />
             ) : (
@@ -224,7 +232,9 @@ export function ColumnInspector({ controller, columns, colId, onColumnChange, on
               onClose={onClose}
             />
           ) : section.kind === 'filters' ? (
-            view ? (
+            section.id === LINK_ITEM && linkable ? (
+              <LinkEditor controller={controller} expressions={expressions} linkable={linkable} onBack={toColumns} onClose={onClose} />
+            ) : view ? (
               <FilterEditor key={view.id} controller={controller} view={view} expressions={expressions} onBack={toColumns} onClose={onClose} />
             ) : (
               <div className="flex flex-1 items-center justify-center p-6 text-xs text-muted-foreground">Add a filter to edit it here.</div>

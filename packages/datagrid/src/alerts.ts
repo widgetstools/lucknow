@@ -1,5 +1,5 @@
 import type { GridApi } from 'ag-grid-community';
-import { ExprError, type ExprColumn } from '@widgetstools/grid-config';
+import { ALERT_TOAST_LIMIT, ALERT_TOAST_WINDOW_MS, ExprError, type ExprColumn } from '@widgetstools/grid-config';
 
 import type { Batch, CompiledAlert, ExpressionRuntime } from './expressions';
 import type { AlertNotice } from './types';
@@ -62,18 +62,43 @@ export type { AlertNotice };
 
 const LOG_SIZE = 500;
 let nextNotice = 0;
+const SEVERITY = ['info', 'warning', 'critical'] as const;
 
-/** The notices of one grid: a log of the latest 500, snoozes, and whoever listens (toasts, the app, the studio). */
+/**
+ * The notices of one grid: a log of the latest 500, snoozes, an unread count, and whoever listens
+ * (the app, the studio). Toasts get fewer: at most `limit()` every 10 seconds, and none while
+ * paused; what that holds back comes as one summary ("12 alerts: Big fill 8, Price spike 4") once a
+ * slot frees or the pause ends. The log keeps every notice either way.
+ */
 export class AlertCenter {
   log: AlertNotice[] = [];
+  unread = 0;
+  paused = false;
+  /** Changes with the log, the unread count and the pause, for the bell. */
+  version = 0;
   private listeners = new Set<(n: AlertNotice | null) => void>();
+  private toastListeners = new Set<(n: AlertNotice) => void>();
+  private changeListeners = new Set<() => void>();
   private snoozed = new Map<string, number>();
+  private sent: number[] = [];
+  private held: AlertNotice[] = [];
+  /** Over the limit lately: alerts are summed up until a quiet 10 seconds. */
+  private summing = false;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(
+    private readonly limit: () => number = () => ALERT_TOAST_LIMIT,
+    private readonly now: () => number = Date.now,
+  ) {}
 
   emit(n: Omit<AlertNotice, 'id' | 'at'> & { at?: number }) {
     if (n.alertId && this.isSnoozed(n.alertId)) return;
-    const notice: AlertNotice = { ...n, id: ++nextNotice, at: n.at ?? Date.now() };
+    const notice: AlertNotice = { ...n, id: ++nextNotice, at: n.at ?? this.now() };
     this.log = [notice, ...this.log].slice(0, LOG_SIZE);
+    this.unread = Math.min(this.unread + 1, LOG_SIZE);
     for (const fn of this.listeners) fn(notice);
+    this.toast(notice);
+    this.changed();
   }
 
   /** Hears each new notice, and null when the log is cleared. */
@@ -82,9 +107,46 @@ export class AlertCenter {
     return () => this.listeners.delete(fn);
   }
 
+  /** Hears the notices to show as toasts: within the limit, not paused, and the summaries of the rest. */
+  onToast(fn: (n: AlertNotice) => void): () => void {
+    this.toastListeners.add(fn);
+    return () => this.toastListeners.delete(fn);
+  }
+
+  /** Hears any change to the log, the unread count or the pause. */
+  onChange = (fn: () => void): (() => void) => {
+    this.changeListeners.add(fn);
+    return () => void this.changeListeners.delete(fn);
+  };
+  getVersion = () => this.version;
+  private changed() {
+    this.version++;
+    for (const fn of this.changeListeners) fn();
+  }
+
   clear() {
     this.log = [];
+    this.unread = 0;
     for (const fn of this.listeners) fn(null);
+    this.changed();
+  }
+
+  markRead() {
+    if (!this.unread) return;
+    this.unread = 0;
+    this.changed();
+  }
+
+  /** Holds every toast back while paused; resuming shows one summary of what came meanwhile. */
+  pause(on: boolean) {
+    if (on === this.paused) return;
+    this.paused = on;
+    if (!on) {
+      clearTimeout(this.timer);
+      this.timer = undefined;
+      this.flush();
+    }
+    this.changed();
   }
 
   snooze(alertId: string, ms: number) {
@@ -93,6 +155,63 @@ export class AlertCenter {
 
   isSnoozed(alertId: string) {
     return (this.snoozed.get(alertId) ?? 0) > Date.now();
+  }
+
+  destroy() {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+  }
+
+  private send(n: AlertNotice) {
+    this.sent.push(this.now());
+    for (const fn of this.toastListeners) fn(n);
+  }
+
+  /** Toast slots left in the last 10 seconds. */
+  private free() {
+    const now = this.now();
+    this.sent = this.sent.filter((t) => t > now - ALERT_TOAST_WINDOW_MS);
+    return Math.max(0, this.limit() - this.sent.length);
+  }
+
+  private toast(n: AlertNotice) {
+    if (!this.paused && !this.summing && this.free()) return this.send(n);
+    this.held.push(n);
+    if (this.paused) return;
+    this.summing = true;
+    this.later((this.sent[0] ?? this.now()) + ALERT_TOAST_WINDOW_MS - this.now());
+  }
+
+  private later(ms: number) {
+    if (this.timer !== undefined) return;
+    this.timer = setTimeout(
+      () => {
+        this.timer = undefined;
+        if (!this.paused) this.flush();
+      },
+      Math.max(0, ms),
+    );
+  }
+
+  /**
+   * One toast for everything held back: itself when only one, else a summary. While alerts keep
+   * coming, they keep being summed up, once every 10 seconds; a quiet 10 seconds ends that.
+   */
+  private flush() {
+    if (!this.held.length) return void (this.summing = false);
+    if (!this.free()) return this.later((this.sent[0] ?? this.now()) + ALERT_TOAST_WINDOW_MS - this.now());
+    const held = this.held;
+    this.held = [];
+    this.summing = true;
+    this.later(ALERT_TOAST_WINDOW_MS);
+    if (held.length === 1) return this.send(held[0]!);
+    const byName = new Map<string, number>();
+    for (const h of held) byName.set(h.name, (byName.get(h.name) ?? 0) + 1);
+    const names = [...byName].sort((a, b) => b[1] - a[1]);
+    const parts = names.slice(0, 3).map(([name, k]) => `${name} ${k}`);
+    if (names.length > 3) parts.push(`${names.length - 3} more`);
+    const severity = SEVERITY[Math.max(...held.map((h) => SEVERITY.indexOf(h.severity)))]!;
+    this.send({ id: ++nextNotice, alertId: null, name: 'Held back', severity, message: `${held.length} alerts: ${parts.join(', ')}`, at: this.now(), count: held.length });
   }
 }
 

@@ -13,23 +13,22 @@ const time = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: 
 
 /**
  * The grid's toasts, over its bottom right corner: each alert that fires and each warning a check
- * raises on an edit, newest on top. "Show row" scrolls to the row and flashes it; "Snooze 10 min"
+ * raises on an edit, newest on top, as many as the center's toast limit lets through. "Show row" scrolls to the row and flashes it; "Snooze 10 min"
  * quiets that alert.
  */
 export function Toasts({ center, api }: { center: AlertCenter; api: GridApi }) {
   const [shown, setShown] = useState<AlertNotice[]>([]);
   const dismiss = (id: number) => setShown((s) => s.filter((n) => n.id !== id));
 
-  useEffect(
-    () =>
-      center.subscribe((n) => {
-        if (!n) return setShown([]);
-        setShown((s) => [n, ...s].slice(0, MAX));
-        const stay = STAY_MS[n.severity];
-        if (stay !== Infinity) setTimeout(() => dismiss(n.id), stay);
-      }),
-    [center],
-  );
+  useEffect(() => {
+    const unhear = center.onToast((n) => {
+      setShown((s) => [n, ...s].slice(0, MAX));
+      const stay = STAY_MS[n.severity];
+      if (stay !== Infinity) setTimeout(() => dismiss(n.id), stay);
+    });
+    const unclear = center.subscribe((n) => !n && setShown([]));
+    return () => (unhear(), unclear());
+  }, [center]);
 
   if (!shown.length) return null;
   const showRow = (n: AlertNotice) => {

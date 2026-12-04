@@ -1777,3 +1777,110 @@
 .wt-dg-typed-filter input[aria-invalid='true'] {
   border-color: var(--negative, #dc2626);
 }
+
+/* ───────────── The alerts bell and the row link ───────────── */
+
+.wt-dg-button .wt-dg-bell-count {
+  min-width: 16px;
+  height: 16px;
+  margin-left: -6px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--primary, var(--wt-dg-fg));
+  color: var(--primary-foreground, var(--wt-dg-bg));
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  transform: translateY(-5px);
+}
+
+.wt-dg-bell-list {
+  display: flex;
+  flex-direction: column;
+  width: 320px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.wt-dg-bell-item {
+  display: grid;
+  grid-template-columns: 6px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--wt-dg-radius);
+  background: transparent;
+  color: var(--wt-dg-muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wt-dg-bell-item:disabled {
+  cursor: default;
+}
+
+.wt-dg-bell-item:not(:disabled):hover,
+.wt-dg-bell-item:focus-visible {
+  background: var(--wt-dg-hover);
+  outline: none;
+}
+
+.wt-dg-bell-item.is-unread {
+  color: var(--wt-dg-fg);
+}
+
+.wt-dg-bell-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--info, var(--wt-dg-muted));
+  transform: translateY(-1px);
+}
+
+.wt-dg-bell-item.is-warning .wt-dg-bell-dot {
+  background: var(--warning, #d9a13b);
+}
+
+.wt-dg-bell-item.is-critical .wt-dg-bell-dot {
+  background: var(--negative, var(--destructive, #e5484d));
+}
+
+.wt-dg-bell-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.wt-dg-bell-message {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wt-dg-bell-item.is-unread .wt-dg-bell-message {
+  font-weight: 500;
+}
+
+.wt-dg-bell-meta {
+  color: var(--wt-dg-muted);
+  font-size: 11px;
+}
+
+.wt-dg-pill.is-link {
+  --wt-dg-pill: var(--primary, var(--wt-dg-fg));
+  margin-left: 8px;
+  padding-left: 6px;
+}
+
+.wt-dg-pill.is-link svg {
+  width: 13px;
+  height: 13px;
+  color: var(--wt-dg-pill);
+}
+
+.wt-dg-pill.is-link .wt-dg-pill-count {
+  font-family: var(--wt-dg-mono, ui-monospace, monospace);
+}

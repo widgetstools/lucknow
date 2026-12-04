@@ -103,3 +103,55 @@ export const columnDefs: ColDef<Order>[] = [
   },
   { field: 'venue', initialWidth: 90 },
 ];
+
+/** One execution of an order: filled and partly filled orders have one to four. */
+export interface Fill {
+  fillId: string;
+  orderId: string;
+  time: string;
+  symbol: string;
+  side: 'BUY' | 'SELL';
+  qty: number;
+  price: number;
+  venue: string;
+}
+
+export function makeFills(orders: readonly Order[]): Fill[] {
+  const r = random(7);
+  const out: Fill[] = [];
+  for (const o of orders) {
+    if (o.status !== 'FILLED' && o.status !== 'PARTIALLY_FILLED') continue;
+    const lots = o.qty / 100;
+    const parts = Math.min(lots, 1 + Math.floor(r() * 4));
+    // A partly filled order has filled about half its quantity.
+    let left = o.status === 'FILLED' ? lots : Math.max(1, Math.floor(lots / 2));
+    const [h, m, s] = o.time.split(':').map(Number);
+    for (let i = 0; i < parts && left > 0; i++) {
+      const take = i === parts - 1 ? left : Math.max(1, Math.floor(left / (parts - i)));
+      left -= take;
+      const at = (h! * 3600 + m! * 60 + s!) * 1000 + (i + 1) * Math.floor(200 + r() * 800);
+      out.push({
+        fillId: `${o.orderId.replace('ORD', 'FIL')}-${i + 1}`,
+        orderId: o.orderId,
+        time: new Date(at).toISOString().slice(11, 23),
+        symbol: o.symbol,
+        side: o.side,
+        qty: take * 100,
+        price: Math.round(o.price * (1 + (r() - 0.5) / 500) * 100) / 100,
+        venue: pick(r, VENUES),
+      });
+    }
+  }
+  return out;
+}
+
+export const fillColumnDefs: ColDef<Fill>[] = [
+  { field: 'fillId', headerName: 'Fill', initialWidth: 130, cellClass: 'wt-mono' },
+  { field: 'orderId', headerName: 'Order', initialWidth: 120, cellClass: 'wt-mono' },
+  { field: 'time', initialWidth: 120, cellClass: 'wt-mono' },
+  { field: 'symbol', initialWidth: 95 },
+  { field: 'side', initialWidth: 85, cellClassRules: { 'wt-positive': (p) => p.value === 'BUY', 'wt-negative': (p) => p.value === 'SELL' } },
+  { field: 'qty', headerName: 'Qty', initialWidth: 100, type: 'numericColumn', filter: 'agNumberColumnFilter' },
+  { field: 'price', initialWidth: 105, type: 'numericColumn', filter: 'agNumberColumnFilter' },
+  { field: 'venue', initialWidth: 90 },
+];

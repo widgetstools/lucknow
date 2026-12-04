@@ -4,6 +4,7 @@ import { memo, useMemo, type ReactNode } from 'react';
 import { useDataGrid } from '../context';
 import { Icons } from '../icons';
 import { LayoutMenu } from '../layouts/LayoutMenu';
+import { AlertBell } from './AlertBell';
 import { countRows, useGridState } from '../useGridState';
 import { Toolbar, ToolbarButton, ToolbarGroup, ToolbarSeparator, ToolbarSpacer } from './Toolbar';
 
@@ -13,7 +14,7 @@ const readRows = (api: GridApi) => countRows(api).total;
 const readOpenPanel = (api: GridApi) =>
   api.isSideBarVisible() && api.isToolPanelShowing() ? api.getOpenedToolPanel() : null;
 
-/** Title, row count, saved layouts, column and filter panels, column sizing, layout reset and export. */
+/** Title, row count, saved layouts, the alerts bell, column and filter panels, column sizing, layout reset and export. */
 export const MainToolbar = memo(function MainToolbar({ title }: { title?: ReactNode }) {
   const { api, exportFileName, openInspector } = useDataGrid();
   // Rows only change count when row data does (not on sorting, scrolling or cell updates).
@@ -48,6 +49,7 @@ export const MainToolbar = memo(function MainToolbar({ title }: { title?: ReactN
       </span>
       <LayoutMenu />
       <ToolbarSpacer />
+      <AlertBell />
       {features.sideBar && (
         <>
           <ToolbarGroup label="Panels">

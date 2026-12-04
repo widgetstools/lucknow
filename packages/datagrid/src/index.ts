@@ -35,6 +35,8 @@ export { ColumnSync, MAX_COLUMN_UPDATES_PER_SECOND, bindColumns, headerTemplate 
 export { AlertCenter, AlertWatcher, ALERT_BUDGET_MS, formatValue, splitMessage } from './alerts';
 export { EditingDefs } from './editing';
 export { RowViews } from './views';
+export { GridLinks, gridLinks, type LinkableGrid, type PickedRow } from './links';
+export { AlertBell } from './toolbars/AlertBell';
 export { TypedFloatingFilter, typedFilterKind } from './typedFilter';
 export { EditJournal, type EditCell, type EditPlan, type EditSource, type JournalEntry } from './edits';
 export { ExpressionRuntime } from './expressions';

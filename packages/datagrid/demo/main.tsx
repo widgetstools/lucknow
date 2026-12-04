@@ -11,7 +11,7 @@ import {
   ToolbarSpacer,
   useDataGrid,
 } from '../src';
-import { columnDefs, makeOrders, newOrder, symbols, type Order } from './data';
+import { columnDefs, fillColumnDefs, makeFills, makeOrders, newOrder, symbols, type Fill, type Order } from './data';
 import seed from './seed.json';
 import './styles.css';
 
@@ -75,7 +75,7 @@ function LivePricesToolbar() {
 }
 
 /**
- * The demo page: just the grid, filling the window. The grid is created once from `gridOptions`
+ * The demo page: orders over their fills, filling the window. The grid is created once from `gridOptions`
  * and driven only through its API. seed.json supplies grid options and the global layouts; the
  * layout menu saves your own in IndexedDB.
  */
@@ -86,6 +86,12 @@ function App() {
     columnDefs,
     getRowId: (p) => p.data.orderId,
     cellFlashDuration: 400,
+  }));
+  // The fills grid follows the order focused above: its layout's link (seed.json) matches Order.
+  const [fillOptions] = useState<GridOptions<Fill>>(() => ({
+    rowData: makeFills(gridOptions.rowData!),
+    columnDefs: fillColumnDefs,
+    getRowId: (p) => p.data.fillId,
   }));
   // Puts the `dark` class on <html>; the grid follows it.
   useColorScheme({ storageKey: 'wt-datagrid-demo-scheme', defaultScheme: 'dark' });
@@ -106,20 +112,34 @@ function App() {
   }, []);
 
   return (
-    <div className="bg-background h-full p-1 text-xs">
-      <DataGrid<Order>
-        title="Orders"
-        gridId="orders-blotter"
-        seed={seed}
-        studio={loadStudio}
-        gridOptions={gridOptions}
-        customToolbarLabel="Live prices"
-        licenseKey={import.meta.env.VITE_AG_GRID_LICENSE_KEY}
-        newRow={newOrder}
-        exportFileName="orders"
-      >
-        <LivePricesToolbar />
-      </DataGrid>
+    <div className="bg-background flex h-full flex-col gap-1 p-1 text-xs">
+      <div className="min-h-0 flex-[2]">
+        <DataGrid<Order>
+          title="Orders"
+          gridId="orders-blotter"
+          seed={seed}
+          studio={loadStudio}
+          gridOptions={gridOptions}
+          customToolbarLabel="Live prices"
+          licenseKey={import.meta.env.VITE_AG_GRID_LICENSE_KEY}
+          newRow={newOrder}
+          exportFileName="orders"
+        >
+          <LivePricesToolbar />
+        </DataGrid>
+      </div>
+      <div className="min-h-0 flex-1">
+        <DataGrid<Fill>
+          title="Fills"
+          gridId="order-fills"
+          seed={seed}
+          studio={loadStudio}
+          gridOptions={fillOptions}
+          toolbars={{ format: false, edit: false }}
+          licenseKey={import.meta.env.VITE_AG_GRID_LICENSE_KEY}
+          exportFileName="fills"
+        />
+      </div>
     </div>
   );
 }

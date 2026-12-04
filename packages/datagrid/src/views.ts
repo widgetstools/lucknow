@@ -2,6 +2,7 @@ import type { GridApi, IRowNode } from 'ag-grid-community';
 import type { CompiledExpr, Layout } from '@widgetstools/grid-config';
 
 import type { ExpressionRuntime } from './expressions';
+import { gridLinks, type GridLinks } from './links';
 
 /** How often the pills' counts follow live updates, at most. */
 const COUNT_EVERY_MS = 250;
@@ -11,7 +12,9 @@ const COUNT_EVERY_MS = 250;
  * filter: a row shows when it matches every pill that is on and no exclude rule holds for it.
  * Delete rules take rows out of the grid as they arrive or change to match. The pills' counts are
  * of all rows, whatever else filters, and follow live updates (four times a second at most).
- * The app's own `isExternalFilterPresent` / `doesExternalFilterPass` still apply.
+ * A layout `link` shows only the rows that match the row picked in another grid (its columns equal
+ * that row's), while following is on. The app's own `isExternalFilterPresent` /
+ * `doesExternalFilterPass` still apply.
  */
 export class RowViews<TData = any> {
   private active = new Set<string>();
@@ -21,13 +24,41 @@ export class RowViews<TData = any> {
   private api: GridApi<TData> | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private version = 0;
+  private following = true;
+  /** The values the link matches on now: null when it shows every row, 'none' when none. */
+  private linked: { column: string; value: unknown }[] | 'none' | null = null;
   /** Filters the grid again when what it filters by changed. */
   private refilter = () => {};
 
   constructor(
     private readonly runtime: ExpressionRuntime<TData>,
     private readonly layout: () => Layout,
+    private readonly links: GridLinks = gridLinks,
   ) {}
+
+  /** The layout's link as the toolbar shows it: the grid it follows, the row picked there, and whether it follows. */
+  linkState(): { grid: string; name: string; row: string | null; on: boolean } | null {
+    const link = this.layout().link;
+    if (!link) return null;
+    const row = this.links.row(link.grid);
+    return { grid: link.grid, name: this.links.name(link.grid) ?? link.grid, row: row ? link.match.map((m) => String(row.value(m.from) ?? '')).join(' · ') : null, on: this.following };
+  }
+
+  /** Follows the linked grid's row, or shows every row again for now. */
+  follow(on: boolean) {
+    if (on === this.following) return;
+    this.following = on;
+    this.refilter();
+    this.changed();
+  }
+
+  private linkValues(): typeof this.linked {
+    const link = this.layout().link;
+    if (!link || !this.following) return null;
+    const row = this.links.row(link.grid);
+    if (!row) return link.empty === 'none' ? 'none' : null;
+    return link.match.map((m) => ({ column: m.column, value: row.value(m.from) }));
+  }
 
   subscribe = (fn: () => void): (() => void) => {
     this.listeners.add(fn);
@@ -69,7 +100,10 @@ export class RowViews<TData = any> {
     return { must, not };
   }
 
-  private passes(row: TData, f = this.filters()) {
+  private passes(node: IRowNode<TData>, f = this.filters()) {
+    const row = node.data!;
+    if (this.linked === 'none') return false;
+    if (this.linked && !this.linked.every((l) => same(this.api?.getCellValue({ rowNode: node, colKey: l.column }), l.value))) return false;
     return f.must.every((e) => e.run(row) === true) && !f.not.some((e) => e.run(row) === true);
   }
 
@@ -101,11 +135,11 @@ export class RowViews<TData = any> {
     const ownPresent = api.getGridOption('isExternalFilterPresent');
     const ownPasses = api.getGridOption('doesExternalFilterPass');
     let current = this.filters();
-    const present = () => current.must.length + current.not.length > 0;
+    const present = () => current.must.length + current.not.length > 0 || this.linked !== null;
     // The grid asks whether a filter is present before each filtering pass: the app's answer is kept for the pass.
     let ownOn = false;
     api.setGridOption('isExternalFilterPresent', (p) => (ownOn = !!ownPresent?.(p)) || present());
-    api.setGridOption('doesExternalFilterPass', (node: IRowNode<TData>) => (!present() || (!!node.data && this.passes(node.data, current))) && (!ownOn || !!ownPasses?.(node)));
+    api.setGridOption('doesExternalFilterPass', (node: IRowNode<TData>) => (!present() || (!!node.data && this.passes(node, current))) && (!ownOn || !!ownPasses?.(node)));
 
     // The filters as the layout and the pills say now; the grid filters again when they change.
     let seen = '';
@@ -113,9 +147,11 @@ export class RowViews<TData = any> {
       const layout = this.layout();
       const ids = new Set((layout.views ?? []).map((v) => v.id));
       for (const id of this.active) if (!ids.has(id)) this.active.delete(id);
-      const key = JSON.stringify([[...this.active], this.runtime.version, layout.views, layout.rules?.filter((r) => r.target === 'exclude' && !r.off)]);
+      const linked = this.linkValues();
+      const key = JSON.stringify([[...this.active], this.runtime.version, layout.views, layout.rules?.filter((r) => r.target === 'exclude' && !r.off), layout.link, linked]);
       if (key === seen) return;
       seen = key;
+      this.linked = linked;
       current = this.filters();
       api.onFilterChanged();
       this.recount();
@@ -131,12 +167,18 @@ export class RowViews<TData = any> {
       if (gone.length) queueMicrotask(() => !api.isDestroyed() && api.applyTransaction({ remove: gone }));
     });
     const unsubscribe = subscribe(this.refilter);
+    const unhearLinks = this.links.subscribe((id) => {
+      if (id !== this.layout().link?.grid) return;
+      this.refilter();
+      this.changed();
+    });
     this.refilter();
 
     return () => {
       clearTimeout(this.timer);
       this.timer = undefined;
       unsubscribe();
+      unhearLinks();
       unhearBatch();
       this.refilter = () => {};
       if (!api.isDestroyed()) {
@@ -147,3 +189,6 @@ export class RowViews<TData = any> {
     };
   }
 }
+
+/** Equal values, or the same text: a link from a number column to a text one still matches. */
+const same = (a: unknown, b: unknown) => a === b || (a != null && b != null && String(a) === String(b));

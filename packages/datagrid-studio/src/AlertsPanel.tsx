@@ -5,6 +5,7 @@ import { useState, useSyncExternalStore } from 'react';
 import { CommitInput } from './composites/commit-input';
 import { ExprField } from './composites/expr-field';
 import { FieldRow, Section } from './composites/field-row';
+import { Stepper } from './composites/stepper';
 import { EditorFooter, EditorHeader } from './composites/studio-shell';
 import { cn } from './lib/utils';
 import { Matches, nextId, useTick } from './RulesPanel';
@@ -79,6 +80,10 @@ export function AlertList({ controller, alerts, selected, onSelect }: { controll
             </Button>
           </div>
         )}
+        <div className="flex items-center gap-2 border-t px-3 py-2 text-xs text-muted-foreground">
+          <span className="flex-1">Toasts per 10 seconds, then one summary</span>
+          <Stepper label="Toasts" value={controller.layout.alertLimit} placeholder="5" min={1} max={50} onChange={(limit) => controller.apply({ op: 'alert.limit', limit })} />
+        </div>
       </TabsContent>
 
       <TabsContent value="log" className="flex min-h-0 flex-1 flex-col">

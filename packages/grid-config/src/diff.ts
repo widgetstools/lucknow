@@ -1,5 +1,5 @@
 import { sameJson, type ColumnFormat, type TextFormat } from './format';
-import { LAYOUT_STATE_KEYS, type Layout, type LayoutStateKey } from './layout';
+import { ALERT_TOAST_LIMIT, LAYOUT_STATE_KEYS, type Layout, type LayoutStateKey } from './layout';
 import { describe, describeKey, type ExplainContext } from './ops';
 import { TEMPLATES } from './presets';
 
@@ -197,6 +197,14 @@ export function diffLayouts(a: Layout, b: Layout, ctx: ExplainContext = {}): Lay
     const after = b.views?.find((v) => v.id === id);
     if (sameJson(before, after)) continue;
     out.push({ kind: !before ? 'added' : !after ? 'removed' : 'changed', subject: `Filter “${(after ?? before)!.name}”`, detail: after?.when ?? '' });
+  }
+
+  if (!sameJson(a.link, b.link)) {
+    const l = b.link ?? a.link!;
+    out.push({ kind: !a.link ? 'added' : !b.link ? 'removed' : 'changed', subject: 'Linked grid', detail: b.link ? `${l.grid}: ${l.match.map((m) => `${m.column} = ${m.from}`).join(', ')}` : '' });
+  }
+  if (a.alertLimit !== b.alertLimit) {
+    out.push({ kind: a.alertLimit === undefined ? 'added' : b.alertLimit === undefined ? 'removed' : 'changed', subject: 'Alert toasts', detail: `at most ${b.alertLimit ?? ALERT_TOAST_LIMIT} every 10 s` });
   }
 
   if (!sameJson(a.edit, b.edit)) {

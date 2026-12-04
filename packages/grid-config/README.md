@@ -41,6 +41,10 @@ Grid Studio's layout model, with no React and no DOM:
   typed filter text (`>100`, `100..150`, `5k`, `Q1 2025`, `last 7 days`) as an AG Grid filter model,
   or says why it can't; `filterModelText` writes a model back; `filterModelExpression(model, name)`
   turns a column's filter model into a condition (dates are skipped and listed).
+  Linked grids (`link`): `link.set` follows the row picked in another grid (its `gridId`, lines of
+  this grid's column = that grid's column, and every row or none before one is picked), or stops
+  (null). Alert toasts (`alertLimit`, 1–50, default `ALERT_TOAST_LIMIT` = 5 every
+  `ALERT_TOAST_WINDOW_MS`): `alert.limit` sets it, or resets it (null).
   Theme (`theme`): `theme.update` sets density (compact or comfortable) and grid colors (tick up and
   down, change flash, hover, selection, range, alternate and pinned rows, header, grid lines), each
   with a light and a dark value; `null` resets one.

@@ -188,6 +188,23 @@ export interface View {
 }
 
 /**
+ * Follows the focused row of another grid on the page: this grid shows only the rows whose columns
+ * equal that row's (`orderId` = the order's `orderId`), so clicking an order shows its fills.
+ */
+export interface RowLink {
+  /** The other grid's `gridId`. */
+  grid: string;
+  /** This grid's `column` must equal the other grid's `from` column, on every line. */
+  match: readonly { column: string; from: string }[];
+  /** Before a row is picked there: every row (the default) or none. */
+  empty?: 'all' | 'none';
+}
+
+/** How alert toasts reach people: at most `limit` every 10 seconds (default 5); the rest are summed up in one. */
+export const ALERT_TOAST_LIMIT = 5;
+export const ALERT_TOAST_WINDOW_MS = 10_000;
+
+/**
  * A conditional style. Rules are checked top to bottom: an earlier rule's style wins where two
  * match, and `stop` keeps later rules off whatever this one matches.
  */
@@ -285,6 +302,10 @@ export interface Layout {
   edit?: EditSettings;
   /** Saved filters, as pills, in order. */
   views?: readonly View[];
+  /** Follows a row picked in another grid. */
+  link?: RowLink;
+  /** At most this many alert toasts every 10 seconds; the rest are summed up in one toast. */
+  alertLimit?: number;
   /** Column arrangement, sort, filters and grouping, captured when the layout is saved. */
   state?: LayoutGridState;
 }
@@ -420,6 +441,15 @@ export const viewSchema: z.ZodType<View> = z.strictObject({
   color: cssColor.optional(),
 });
 
+export const rowLinkSchema: z.ZodType<RowLink> = z.strictObject({
+  grid: z.string().min(1).max(200),
+  match: z
+    .array(z.strictObject({ column: colIdSchema, from: colIdSchema }))
+    .min(1)
+    .max(10),
+  empty: z.enum(['all', 'none']).optional(),
+});
+
 export const editingSettingsSchema: z.ZodType<EditingSettings> = z.strictObject({
   editable: z.union([z.boolean(), expressionSchema]).optional(),
   editor: editorSettingsSchema.optional(),
@@ -506,6 +536,8 @@ export const layoutSchema: z.ZodType<Layout> = z.strictObject({
     .max(50)
     .refine((v) => new Set(v.map((x) => x.id)).size === v.length, 'Each view id once')
     .optional(),
+  link: rowLinkSchema.optional(),
+  alertLimit: z.number().int().min(1).max(50).optional(),
   state: z
     .strictObject(Object.fromEntries(LAYOUT_STATE_KEYS.map((k) => [k, z.json().optional()])) as Record<LayoutStateKey, z.ZodOptional<z.ZodJSONSchema>>)
     .optional(),

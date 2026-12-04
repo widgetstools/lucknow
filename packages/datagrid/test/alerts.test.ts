@@ -1,6 +1,6 @@
 import { AllEnterpriseModule } from 'ag-grid-enterprise';
 import { createGrid, type ColDef, type GridApi } from 'ag-grid-community';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ALERT_BUDGET_MS, AlertCenter, AlertWatcher, formatValue, splitMessage } from '../src/alerts';
 import { ColumnSync, bindColumns } from '../src/columns';
@@ -208,5 +208,58 @@ describe('messages', () => {
     // A column's id works too, once a label renames it.
     expect(splitMessage('{price}', [{ id: 'price', name: 'Px' }])).toEqual([{ src: '[Px]' }]);
     expect([formatValue(0.0312, '+0.0%'), formatValue(-0.5, '+0%'), formatValue(3, '0.00'), formatValue(1234.567)]).toEqual(['+3.1%', '-50%', '3.00', '1,234.57']);
+  });
+});
+
+describe('toast delivery', () => {
+  afterEach(() => vi.useRealTimers());
+
+  const center = (limit = 3) => {
+    vi.useFakeTimers();
+    const c = new AlertCenter(() => limit);
+    const toasts: AlertNotice[] = [];
+    c.onToast((n) => toasts.push(n));
+    const fire = (name: string, k = 1, severity: AlertNotice['severity'] = 'info') => {
+      for (let i = 0; i < k; i++) c.emit({ alertId: name, name, severity, message: `${name} ${i}` });
+    };
+    return { c, toasts, fire };
+  };
+
+  it('lets the limit through, then sums the rest up in one toast when a slot frees', () => {
+    const { c, toasts, fire } = center(3);
+    fire('Price jump', 8);
+    fire('Big fill', 4, 'warning');
+    expect(toasts.map((t) => t.message)).toEqual(['Price jump 0', 'Price jump 1', 'Price jump 2']);
+    expect(c.log).toHaveLength(12);
+    expect(c.unread).toBe(12);
+
+    vi.advanceTimersByTime(10_000);
+    expect(toasts).toHaveLength(4);
+    expect(toasts[3]).toMatchObject({ name: 'Held back', severity: 'warning', count: 9, message: '9 alerts: Price jump 5, Big fill 4' });
+
+    // While they keep coming, they keep being summed up: one toast every 10 seconds.
+    fire('Reject', 3);
+    expect(toasts).toHaveLength(4);
+    vi.advanceTimersByTime(10_000);
+    expect(toasts.at(-1)).toMatchObject({ count: 3, message: '3 alerts: Reject 3' });
+    // A quiet 10 seconds ends that: the next one is a toast of its own.
+    vi.advanceTimersByTime(10_000);
+    fire('Reject');
+    expect(toasts.at(-1)).toMatchObject({ message: 'Reject 0' });
+    expect(toasts.at(-1)?.count).toBeUndefined();
+    c.markRead();
+    expect(c.unread).toBe(0);
+  });
+
+  it('holds every toast while paused, and sums them up on resuming', () => {
+    const { c, toasts, fire } = center(5);
+    c.pause(true);
+    fire('Price jump', 2);
+    fire('Reject', 1, 'critical');
+    vi.advanceTimersByTime(60_000);
+    expect(toasts).toHaveLength(0);
+    expect(c.unread).toBe(3);
+    c.pause(false);
+    expect(toasts).toEqual([expect.objectContaining({ severity: 'critical', count: 3, message: '3 alerts: Price jump 2, Reject 1' })]);
   });
 });
