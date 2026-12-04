@@ -1,0 +1,1236 @@
+/* @widgetstools/datagrid: head section with toolbars above an AG Grid that fills the rest. */
+
+/*
+ * Colors, fonts and radii come from the design system's CSS variables, which use shadcn/ui names
+ * (--card, --border, --primary, …). Import @widgetstools/design-system/tokens.css (or tailwind.css),
+ * or any shadcn theme, once in the app. The fallbacks keep the grid usable without one.
+ */
+.wt-datagrid {
+  --wt-dg-bg: var(--grid, var(--card, #fff));
+  --wt-dg-head-bg: var(--grid-chrome, var(--chrome, #f7f8fa));
+  --wt-dg-fg: var(--card-foreground, #181d1f);
+  --wt-dg-muted: var(--muted-foreground, #68707a);
+  --wt-dg-border: var(--border, #dde2eb);
+  --wt-dg-hover: var(--accent, #eceff4);
+  --wt-dg-pressed: color-mix(in oklab, var(--primary, #f3b88f) 14%, transparent);
+  /* Mixed toward the text color so it stays readable on white as well as on charcoal. */
+  --wt-dg-pressed-fg: var(--primary-text, #8a4f2a);
+  --wt-dg-accent: var(--ring, #f3b88f);
+  --wt-dg-input-bg: var(--background, #fff);
+  --wt-dg-radius: var(--radius, 2px);
+  --wt-dg-font: var(--wt-font-sans, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif);
+
+  --wt-dg-popover: var(--popover, var(--wt-dg-bg));
+  --wt-dg-shadow: var(--wt-shadow-lg, 0 12px 32px -8px rgb(0 0 0 / 25%));
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--wt-dg-border);
+  border-radius: var(--wt-dg-radius);
+  overflow: hidden;
+  background: var(--wt-dg-bg);
+  color: var(--wt-dg-fg);
+  font-family: var(--wt-dg-font);
+  font-size: 12px;
+}
+
+.wt-datagrid *,
+.wt-datagrid *::before,
+.wt-datagrid *::after {
+  box-sizing: border-box;
+}
+
+.wt-dg-head {
+  flex: none;
+  background: var(--wt-dg-head-bg);
+  border-bottom: 1px solid var(--wt-dg-border);
+}
+
+.wt-dg-main {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.wt-dg-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+}
+
+.wt-dg-inspector-loading {
+  width: 300px;
+  border-left: 1px solid var(--wt-dg-border);
+}
+
+.wt-dg-grid {
+  position: absolute;
+  inset: 0;
+}
+
+/* The grid has its own border; the component draws the outer one. */
+.wt-dg-grid > .ag-root-wrapper {
+  border: none;
+  border-radius: 0;
+}
+
+.wt-dg-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 34px;
+  padding: 3px 10px;
+  flex-wrap: wrap;
+}
+
+.wt-dg-toolbar + .wt-dg-toolbar {
+  border-top: 1px solid var(--wt-dg-border);
+}
+
+.wt-dg-group {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.wt-dg-separator {
+  width: 1px;
+  height: 14px;
+  margin: 0 6px;
+  background: var(--wt-dg-border);
+}
+
+.wt-dg-spacer {
+  flex: 1 1 auto;
+}
+
+/* Title with a short accent underline, like an active tab. */
+.wt-dg-title {
+  position: relative;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  margin-right: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.wt-dg-title::after {
+  content: '';
+  position: absolute;
+  bottom: -3px;
+  left: 50%;
+  width: 18px;
+  height: 2px;
+  border-radius: var(--radius-pill, 9999px);
+  background: var(--primary, #f3b88f);
+  transform: translateX(-50%);
+}
+
+.wt-dg-badge {
+  padding: 1px 7px;
+  border-radius: var(--radius-pill, 9999px);
+  background: var(--muted, #eceff4);
+  color: var(--wt-dg-muted);
+  font-family: var(--wt-font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.wt-dg-muted {
+  color: var(--wt-dg-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Quiet by default: muted text that brightens on hover, accent when pressed. */
+.wt-dg-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--wt-dg-radius);
+  background: transparent;
+  color: var(--wt-dg-muted);
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.wt-dg-button.is-icon {
+  width: 26px;
+  padding: 0;
+  justify-content: center;
+}
+
+.wt-dg-button:hover:not(:disabled) {
+  background: var(--wt-dg-hover);
+  color: var(--wt-dg-fg);
+}
+
+.wt-dg-button.is-pressed,
+.wt-dg-button.is-pressed:hover:not(:disabled) {
+  background: var(--wt-dg-pressed);
+  color: var(--wt-dg-pressed-fg);
+}
+
+.wt-dg-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.wt-dg-button:focus-visible,
+.wt-dg-search input:focus-visible,
+.wt-dg-search-clear:focus-visible {
+  outline: 2px solid var(--wt-dg-accent);
+  outline-offset: 1px;
+}
+
+.wt-dg-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: min(300px, 100%);
+}
+
+.wt-dg-search-icon {
+  position: absolute;
+  left: 8px;
+  display: flex;
+  color: var(--wt-dg-muted);
+}
+
+/* A filled field: no border until focused. */
+.wt-dg-search input {
+  width: 100%;
+  height: 26px;
+  padding: 0 28px 0 30px;
+  border: 1px solid transparent;
+  border-radius: var(--wt-dg-radius);
+  background: var(--muted, #f1f3f6);
+  color: inherit;
+  font: inherit;
+}
+
+.wt-dg-search input::placeholder {
+  color: var(--wt-dg-muted);
+}
+
+.wt-dg-search input:hover {
+  border-color: var(--wt-dg-border);
+}
+
+.wt-dg-search input:focus {
+  border-color: var(--primary, #f3b88f);
+  outline: none;
+}
+
+.wt-dg-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.wt-dg-search-clear {
+  position: absolute;
+  right: 4px;
+  display: flex;
+  padding: 3px;
+  border: none;
+  border-radius: var(--wt-dg-radius);
+  background: transparent;
+  color: var(--wt-dg-muted);
+  cursor: pointer;
+}
+
+/* The input is uncontrolled: CSS, not state, hides the clear button while it is empty. */
+.wt-dg-search input:placeholder-shown + .wt-dg-search-clear {
+  display: none;
+}
+
+.wt-dg-search-clear:hover {
+  background: var(--wt-dg-hover);
+  color: var(--wt-dg-fg);
+}
+
+.wt-dg-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/*
+ * Format toolbar: one row of boxed controls, like a spreadsheet ribbon. It scrolls sideways when the
+ * grid is narrow, with chevrons at both ends, and keeps the More menu pinned at the right.
+ */
+.wt-dg-fmt {
+  --wt-dg-box-border: color-mix(in oklab, var(--wt-dg-fg) 13%, transparent);
+  --wt-dg-box-bg: color-mix(in oklab, var(--wt-dg-fg) 2.5%, transparent);
+
+  flex-wrap: nowrap;
+  gap: 2px;
+  padding: 5px 4px;
+}
+
+.wt-dg-fmt-track {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.wt-dg-fmt-track::-webkit-scrollbar {
+  display: none;
+}
+
+.wt-dg-fmt-row {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  padding: 1px 2px;
+}
+
+.wt-dg-fmt .wt-dg-group {
+  gap: 4px;
+}
+
+.wt-dg-fmt .wt-dg-separator {
+  height: 18px;
+  margin: 0 8px;
+}
+
+.wt-dg-fmt .wt-dg-button,
+.wt-dg-box {
+  flex: none;
+  justify-content: center;
+  height: 28px;
+  min-width: 30px;
+  padding: 0 7px;
+  border: 1px solid var(--wt-dg-box-border);
+  background: var(--wt-dg-box-bg);
+}
+
+.wt-dg-fmt .wt-dg-button.is-icon {
+  width: 30px;
+  padding: 0;
+}
+
+.wt-dg-fmt .wt-dg-button:hover:not(:disabled) {
+  border-color: color-mix(in oklab, var(--wt-dg-fg) 24%, transparent);
+}
+
+.wt-dg-fmt .wt-dg-button.is-pressed,
+.wt-dg-fmt .wt-dg-button.is-active {
+  border-color: color-mix(in oklab, var(--primary, #f3b88f) 75%, transparent);
+  background: var(--wt-dg-pressed);
+  color: var(--wt-dg-pressed-fg);
+}
+
+.wt-dg-fmt .wt-dg-button:disabled {
+  opacity: 0.4;
+}
+
+/* Read-only boxes: the selected column count and the column name. */
+.wt-dg-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: var(--wt-dg-radius);
+  color: var(--wt-dg-fg);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.wt-dg-box svg {
+  color: var(--wt-dg-muted);
+}
+
+.wt-dg-box.is-muted {
+  color: var(--wt-dg-muted);
+  font-weight: 500;
+}
+
+.wt-dg-colname {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wt-dg-colname strong {
+  font-weight: 600;
+}
+
+.wt-dg-num {
+  min-width: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wt-dg-mono {
+  font-family: var(--wt-font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+.wt-dg-numfmt {
+  gap: 6px;
+}
+
+.wt-dg-caret {
+  display: inline-flex;
+  margin-right: -2px;
+  opacity: 0.7;
+}
+
+/* Text and fill color: the icon with a bar of the current color under it. */
+.wt-dg-color-icon {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+
+.wt-dg-color-bar {
+  width: 14px;
+  height: 3px;
+  border-radius: 1px;
+}
+
+.wt-dg-color-bar.is-current {
+  background: currentColor;
+  opacity: 0.55;
+}
+
+.wt-dg-color-bar.is-none {
+  box-shadow: inset 0 0 0 1px var(--wt-dg-box-border);
+}
+
+.wt-dg-color-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Chevrons at the ends of the scrolling row, and the More button. */
+.wt-dg-scroll {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: var(--wt-dg-radius);
+  background: transparent;
+  color: var(--wt-dg-muted);
+  cursor: pointer;
+}
+
+.wt-dg-scroll:hover:not(:disabled) {
+  background: var(--wt-dg-hover);
+  color: var(--wt-dg-fg);
+}
+
+.wt-dg-scroll:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.wt-dg-scroll:focus-visible {
+  outline: 2px solid var(--wt-dg-accent);
+  outline-offset: -1px;
+}
+
+.wt-dg-fmt .wt-dg-more {
+  margin-left: 4px;
+  width: 30px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+}
+
+/* Menus opened from toolbar buttons. Fixed, so the scrolling row never clips them. */
+.wt-dg-menu {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  max-height: min(420px, 70vh);
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--wt-dg-border);
+  border-radius: var(--wt-dg-radius);
+  background: var(--wt-dg-popover);
+  box-shadow: var(--wt-dg-shadow);
+  color: var(--wt-dg-fg);
+  font-family: var(--wt-dg-font);
+  font-size: 12px;
+}
+
+.wt-dg-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 0 10px 0 6px;
+  border: none;
+  border-radius: var(--wt-dg-radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.wt-dg-menu-item:hover:not(:disabled),
+.wt-dg-menu-item:focus-visible {
+  background: var(--wt-dg-hover);
+  outline: none;
+}
+
+.wt-dg-menu-item.is-checked {
+  color: var(--wt-dg-pressed-fg);
+  font-weight: 600;
+}
+
+.wt-dg-menu-item.is-danger {
+  color: var(--destructive, #dc2626);
+}
+
+.wt-dg-menu-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.wt-dg-menu-check {
+  display: inline-flex;
+  width: 14px;
+  flex: none;
+}
+
+.wt-dg-menu-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wt-dg-menu-hint {
+  margin-left: auto;
+  padding-left: 16px;
+  color: var(--wt-dg-muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.wt-dg-menu-heading {
+  padding: 6px 10px 4px 28px;
+  color: var(--wt-dg-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.wt-dg-menu-separator {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--wt-dg-border);
+}
+
+.wt-dg-swatch {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: var(--wt-dg-radius);
+  box-shadow: inset 0 0 0 1px var(--wt-dg-box-border, var(--wt-dg-border));
+}
+
+.wt-dg-swatch.is-none {
+  background: linear-gradient(135deg, transparent 45%, var(--destructive, #dc2626) 45% 55%, transparent 55%);
+}
+
+/*
+ * Toolbar switcher: a pill hanging from the top edge, centered, that opens a thin floating bubble
+ * of switches. Pills and switches are fully round; everything else keeps the 2px radius.
+ */
+.wt-dg-switcher {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translateX(-50%);
+}
+
+.wt-dg-handle {
+  display: flex;
+  justify-content: center;
+  /* A larger hit area than the 4px bar it shows. */
+  width: 64px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.wt-dg-handle-bar {
+  width: 36px;
+  height: 4px;
+  border-radius: 0 0 9999px 9999px;
+  background: color-mix(in oklab, var(--wt-dg-muted) 55%, transparent);
+}
+
+.wt-dg-handle:hover .wt-dg-handle-bar,
+.wt-dg-switcher.is-open .wt-dg-handle-bar {
+  width: 44px;
+  background: var(--primary, #f3b88f);
+}
+
+.wt-dg-handle:focus-visible {
+  outline: none;
+}
+
+.wt-dg-handle:focus-visible .wt-dg-handle-bar {
+  width: 44px;
+  background: var(--primary, #f3b88f);
+  box-shadow: 0 0 0 2px var(--wt-dg-accent);
+}
+
+.wt-dg-bubble {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100vw - 16px);
+  margin-top: 2px;
+  padding: 3px;
+  overflow-x: auto;
+  border: 1px solid var(--wt-dg-border);
+  border-radius: 9999px;
+  background: var(--wt-dg-popover);
+  box-shadow: var(--wt-dg-shadow);
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+
+.wt-dg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 7px 0 9px;
+  border: none;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--wt-dg-muted);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.wt-dg-chip svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.wt-dg-chip:hover {
+  background: var(--wt-dg-hover);
+  color: var(--wt-dg-fg);
+}
+
+.wt-dg-chip.is-on {
+  background: var(--wt-dg-pressed);
+  color: var(--wt-dg-pressed-fg);
+}
+
+.wt-dg-chip:focus-visible {
+  outline: 2px solid var(--wt-dg-accent);
+  outline-offset: 1px;
+}
+
+/* A small switch, drawn with CSS: the chip itself is the accessible switch. */
+.wt-dg-switch {
+  position: relative;
+  flex: none;
+  width: 22px;
+  height: 12px;
+  margin-left: 2px;
+  border-radius: 9999px;
+  background: color-mix(in oklab, var(--wt-dg-muted) 35%, transparent);
+}
+
+.wt-dg-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: var(--wt-dg-popover);
+}
+
+.wt-dg-chip.is-on .wt-dg-switch {
+  background: var(--primary, #f3b88f);
+}
+
+.wt-dg-chip.is-on .wt-dg-switch::after {
+  left: 12px;
+  background: var(--primary-foreground, #181d1f);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .wt-dg-button,
+  .wt-dg-chip {
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+
+  .wt-dg-handle-bar {
+    transition: width 150ms ease, background-color 150ms ease;
+  }
+
+  .wt-dg-switch::after {
+    transition: left 150ms ease;
+  }
+
+  .wt-dg-bubble {
+    animation: wt-dg-bubble-in 140ms ease-out;
+  }
+}
+
+@keyframes wt-dg-bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* Undo notice: after a change to many columns, says what happened and offers to take it back.
+   Sits under the toolbar's undo button, over the grid, and leaves on its own. */
+.wt-dg-fmt {
+  position: relative;
+}
+
+.wt-dg-notice {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 8px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(440px, calc(100% - 16px));
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--wt-dg-border);
+  border-radius: var(--wt-dg-radius);
+  background: var(--wt-dg-popover);
+  box-shadow: var(--wt-dg-shadow);
+  color: var(--wt-dg-fg);
+  font: 12px/1.4 var(--wt-dg-font);
+  animation: wt-dg-notice-in 140ms ease-out;
+}
+
+.wt-dg-notice-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wt-dg-notice-undo {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--wt-dg-radius);
+  background: var(--wt-dg-pressed);
+  color: var(--wt-dg-pressed-fg);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wt-dg-notice-undo:hover {
+  background: color-mix(in oklab, var(--primary, #f3b88f) 24%, transparent);
+}
+
+.wt-dg-notice-undo:focus-visible {
+  outline: 2px solid var(--wt-dg-accent);
+  outline-offset: 1px;
+}
+
+.wt-dg-notice kbd {
+  color: var(--wt-dg-muted);
+  font: inherit;
+  font-weight: 500;
+}
+
+@keyframes wt-dg-notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wt-dg-notice {
+    animation: none;
+  }
+}
+
+/* ───────────── Layouts: the menu in the main toolbar ───────────── */
+
+.wt-dg-layout {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.wt-dg-layout-trigger {
+  max-width: 260px;
+  color: var(--wt-dg-fg);
+}
+
+.wt-dg-layout-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The unsaved-changes dot: the one bright mark in the toolbar. */
+.wt-dg-dirty {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill, 9999px);
+  background: var(--primary, #f3b88f);
+}
+
+.wt-dg-layout-status {
+  white-space: nowrap;
+  font-size: 11px;
+}
+
+.wt-dg-button.is-primary,
+.wt-dg-button.is-primary:hover:not(:disabled) {
+  background: var(--primary, #f3b88f);
+  color: var(--primary-foreground, #3b2416);
+}
+
+.wt-dg-button.is-primary:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--primary, #f3b88f) 88%, var(--wt-dg-fg));
+}
+
+.wt-dg-button.is-boxed {
+  height: 30px;
+  padding: 0 12px;
+  border-color: var(--wt-dg-border);
+  color: var(--wt-dg-fg);
+}
+
+.wt-dg-button.is-boxed.is-primary {
+  border-color: transparent;
+}
+
+.wt-dg-button.is-danger,
+.wt-dg-button.is-danger:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--destructive, #dc2626);
+  color: var(--destructive-foreground, #fff);
+}
+
+/* ───────────── Layouts: dialogs ───────────── */
+
+.wt-dg-dialog {
+  /* Centered by the browser; restated because CSS resets such as Tailwind's zero every margin. */
+  margin: auto;
+  width: min(440px, calc(100vw - 32px));
+  max-height: min(640px, calc(100vh - 48px));
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--wt-dg-border);
+  border-radius: var(--wt-dg-radius);
+  background: var(--wt-dg-popover);
+  box-shadow: var(--wt-dg-shadow);
+  color: var(--wt-dg-fg);
+  font: 13px/1.45 var(--wt-dg-font);
+}
+
+.wt-dg-dialog.is-wide {
+  width: min(720px, calc(100vw - 32px));
+}
+
+.wt-dg-dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
+.wt-dg-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 16px 8px;
+}
+
+.wt-dg-dialog-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.wt-dg-dialog-head p {
+  margin: 2px 0 0;
+  font-size: 12px;
+}
+
+.wt-dg-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px 16px 16px;
+}
+
+.wt-dg-dialog-foot,
+.wt-dg-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.wt-dg-dialog-foot {
+  padding: 8px 16px 16px;
+}
+
+.wt-dg-tabs {
+  display: flex;
+  gap: 2px;
+  margin: 4px 16px 4px;
+  padding: 3px;
+  border-radius: var(--wt-dg-radius);
+  background: var(--muted, #eceff4);
+  width: max-content;
+}
+
+.wt-dg-tab {
+  height: 26px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--wt-dg-radius);
+  background: transparent;
+  color: var(--wt-dg-muted);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.wt-dg-tab.is-active {
+  background: var(--wt-dg-bg);
+  color: var(--wt-dg-fg);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 20%);
+}
+
+.wt-dg-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 500;
+}
+
+.wt-dg-field input {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--input, var(--wt-dg-border));
+  border-radius: var(--wt-dg-radius);
+  background: var(--wt-dg-input-bg);
+  color: var(--wt-dg-fg);
+  font: inherit;
+}
+
+.wt-dg-dialog :is(input, button, .wt-dg-versions button):focus-visible,
+.wt-dg-tab:focus-visible {
+  outline: 2px solid var(--wt-dg-accent);
+  outline-offset: 1px;
+}
+
+.wt-dg-changes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wt-dg-changes li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.wt-dg-kind {
+  flex: none;
+  min-width: 58px;
+  padding: 0 6px;
+  border-radius: var(--wt-dg-radius);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.wt-dg-kind.is-added {
+  background: color-mix(in oklab, var(--positive, #16a34a) 16%, transparent);
+  color: var(--positive, #16a34a);
+}
+
+.wt-dg-kind.is-changed {
+  background: var(--wt-dg-pressed);
+  color: var(--wt-dg-pressed-fg);
+}
+
+.wt-dg-kind.is-removed {
+  background: color-mix(in oklab, var(--negative, #dc2626) 16%, transparent);
+  color: var(--negative, #dc2626);
+}
+
+.wt-dg-changes-empty,
+.wt-dg-hint {
+  margin: 0;
+  font-size: 12px;
+}
+
+.wt-dg-history {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 16px;
+  min-height: 240px;
+}
+
+.wt-dg-versions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-right: 12px;
+  border-right: 1px solid var(--wt-dg-border);
+}
+
+.wt-dg-versions button {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--wt-dg-radius);
+  background: transparent;
+  color: var(--wt-dg-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wt-dg-versions button:hover {
+  background: var(--wt-dg-hover);
+}
+
+.wt-dg-versions button[aria-selected='true'] {
+  background: var(--wt-dg-pressed);
+  color: var(--wt-dg-pressed-fg);
+}
+
+.wt-dg-history-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.wt-dg-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 30px;
+}
+
+.wt-dg-hint {
+  margin-top: auto;
+}
+
+.wt-dg-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px dashed var(--wt-dg-border);
+  border-radius: var(--wt-dg-radius);
+}
+
+.wt-dg-file > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wt-dg-import,
+.wt-dg-export {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.wt-dg-import-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--wt-dg-border);
+  border-radius: var(--wt-dg-radius);
+}
+
+.wt-dg-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wt-dg-check .wt-dg-kind {
+  min-width: 0;
+}
+
+.wt-dg-dialog input[type='checkbox'],
+.wt-dg-dialog input[type='radio'] {
+  accent-color: var(--primary, #f3b88f);
+}
+
+.wt-dg-radios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding-left: 24px;
+}
+
+.wt-dg-radios label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wt-dg-error {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--wt-dg-radius);
+  background: color-mix(in oklab, var(--negative, #dc2626) 12%, transparent);
+  color: var(--negative, #dc2626);
+}
+
+.wt-dg-export fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--wt-dg-border);
+  border-radius: var(--wt-dg-radius);
+}
+
+.wt-dg-export legend {
+  padding: 0 4px;
+  color: var(--wt-dg-muted);
+  font-size: 12px;
+}
+
+@media (max-width: 560px) {
+  .wt-dg-history {
+    grid-template-columns: 1fr;
+  }
+
+  .wt-dg-versions {
+    padding: 0 0 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--wt-dg-border);
+  }
+}
+
+/* Header template from layout settings: parts in DOM order, left to right. */
+.wt-dg-hdr.ag-cell-label-container {
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 2px;
+}
+.wt-datagrid .wt-dg-hdr .ag-header-cell-label {
+  flex: 1 1 auto;
+  flex-direction: row;
+  min-width: 0;
+  gap: 4px;
+}
+.wt-datagrid .ag-right-aligned-header .wt-dg-hdr .ag-header-cell-label {
+  justify-content: flex-end;
+}
+.wt-dg-hdr-icon {
+  flex: none;
+  opacity: 0.75;
+}
+
+/* Cells composed from parts: change arrow, value, data bar, badge. */
+.wt-dg-parts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  justify-content: inherit;
+}
+.wt-dg-part-value {
+  flex: 0 0 auto;
+}
+.wt-dg-part-change {
+  font-size: 0.75em;
+  width: 1em;
+  flex: none;
+}
+.wt-dg-part-bar {
+  flex: 1 1 40px;
+  min-width: 0;
+  height: 6px;
+  border-radius: 1px;
+  background: color-mix(in oklab, currentColor 10%, transparent);
+  overflow: hidden;
+}
+.wt-dg-part-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--primary, #f3b88f);
+}
+.wt-dg-part-bar[data-sign='-1'] > span {
+  background: var(--negative, #dc2626);
+}
+.wt-dg-part-badge:not(:empty) {
+  flex: none;
+  padding: 0 4px;
+  border-radius: 2px;
+  font-size: 0.85em;
+  background: color-mix(in oklab, currentColor 10%, transparent);
+}
+.wt-dg-part[data-sign='1']:is(.wt-dg-part-change, .wt-dg-part-badge) {
+  color: var(--positive, #16a34a);
+}
+.wt-dg-part[data-sign='-1']:is(.wt-dg-part-change, .wt-dg-part-badge) {
+  color: var(--negative, #dc2626);
+}

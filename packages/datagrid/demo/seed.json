@@ -1,0 +1,50 @@
+{
+  "seedVersion": 1,
+  "grids": {
+    "orders-blotter": {
+      "gridOptions": { "rowHeight": 28 },
+      "defaultLayout": "desk-default",
+      "layouts": [
+        {
+          "id": "desk-default",
+          "name": "Desk default",
+          "columns": {
+            "qty": { "format": { "thousands": true, "decimals": 0 } },
+            "price": { "format": { "decimals": 2, "thousands": true } },
+            "notional": { "format": { "numberStyle": "currency", "decimals": 0, "bold": true } }
+          }
+        },
+        {
+          "id": "end-of-day",
+          "name": "End-of-day review",
+          "columns": {
+            "notional": {
+              "format": {
+                "numberStyle": "currency",
+                "decimals": 0,
+                "bold": true,
+                "background": "color-mix(in oklab, var(--primary, #f3b88f) 14%, transparent)",
+                "header": { "bold": true }
+              }
+            },
+            "status": { "format": { "italic": true } }
+          },
+          "state": {
+            "sort": { "sortModel": [{ "colId": "notional", "sort": "desc" }] },
+            "columnVisibility": { "hiddenColIds": ["time", "venue"] },
+            "columnPinning": { "leftColIds": ["symbol"], "rightColIds": [] }
+          }
+        },
+        {
+          "id": "compact",
+          "name": "Compact numbers",
+          "columns": {
+            "qty": { "format": { "thousands": true, "decimals": 0, "fontSize": 11 } },
+            "price": { "format": { "decimals": 2, "fontSize": 11 } },
+            "notional": { "format": { "numberStyle": "number", "thousands": true, "decimals": 0, "fontSize": 11 } }
+          }
+        }
+      ]
+    }
+  }
+}

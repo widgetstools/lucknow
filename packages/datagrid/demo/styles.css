@@ -1,0 +1,13 @@
+/* The demo page uses the design system the way an app would: Tailwind v4 + shadcn tokens. */
+@import 'tailwindcss';
+@import '@widgetstools/design-system/fonts.css';
+@import '@widgetstools/design-system/tailwind.css';
+
+/* Grid Studio is styled with Tailwind classes; scan its sources. */
+@source '../../datagrid-studio/src';
+
+html,
+body,
+#root {
+  height: 100%;
+}

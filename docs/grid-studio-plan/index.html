@@ -1,0 +1,1357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grid Studio plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a design document the team builds from; decisions first, then screens as they will ship
+   IDEA a product spec binder: the system on one sheet, then every screen built from one component kit
+   PICTURE the system map, then real product frames: the grid on the left, the tool docked beside it, the grid reacting
+   COLOUR page light-dark charcoal/white; product frames in the shipping dark theme with the design-system apricot
+   TYPE Geist for text, Geist Mono for numbers and code
+   LAYOUT title and decisions over the full-width map; frames full width with notes and a "built from" strip under each */
+:root{color-scheme:light dark;--bg:light-dark(#f6f7f9,#0f1114);--paper:light-dark(#ffffff,#171a1e);--ink:light-dark(#14171b,#e9ebee);--mute:light-dark(#5d6570,#9aa1ab);--line:light-dark(#e2e5ea,#262a30);--acc:light-dark(#a35a24,#f2be93);--accfill:light-dark(#f0b385,#f2be93);--tint:light-dark(#fbeadc,#2b2219);--pos:light-dark(#11804f,#4fd19a);--neg:light-dark(#c8303f,#ff7b86)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Geist,ui-sans-serif,system-ui,sans-serif;overflow-x:clip}
+a{color:var(--acc)}
+code,pre{font-family:'Geist Mono',ui-monospace,Menlo,monospace}
+code{font-size:.88em;overflow-wrap:anywhere}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px)}
+header.top{padding:clamp(28px,4vw,56px) 0 20px}
+h1{font-size:clamp(32px,4.4vw,50px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance;max-width:20ch}
+h2{font-size:clamp(24px,2.6vw,32px);line-height:1.12;letter-spacing:-.015em;margin:0 0 12px;text-wrap:balance;max-width:34ch}
+h3{font-size:19px;line-height:1.3;margin:28px 0 8px;text-wrap:balance}
+p{margin:0 0 14px;max-width:72ch}
+.lede{font-size:18px;max-width:68ch}
+.meta{color:var(--mute);font-size:14px}
+nav.toc{position:relative;z-index:5;background:color-mix(in oklab,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-block:1px solid var(--line)}
+nav.toc .scroll{display:flex;gap:4px;padding:8px max(4vw,16px);max-width:1240px;margin:0 auto}
+nav.toc a{flex:none;color:var(--mute);text-decoration:none;font-size:14px;padding:6px 10px;border-radius:2px;white-space:nowrap}
+nav.toc a:hover,nav.toc a:focus-visible{color:var(--ink);background:var(--paper)}
+@media(min-width:900px){nav.toc{position:sticky;top:0}}
+section{padding:clamp(36px,5vw,64px) 0;border-top:1px solid var(--line)}
+.scroll{overflow-x:auto}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+.cols.l{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}
+@media(max-width:900px){.cols,.cols.l{grid-template-columns:minmax(0,1fr)}}
+ul.tight{margin:0 0 14px;padding-left:20px;max-width:72ch}
+ul.tight li{margin:4px 0}
+table.doc{border-collapse:collapse;width:100%;font-size:14px;background:var(--paper)}
+table.doc th,table.doc td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.doc th{font-weight:600;color:var(--mute);font-size:13px}
+table.doc td.n,table.doc th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+table.doc tfoot td{font-weight:600}
+table.mx td,table.mx th{text-align:center;vertical-align:middle}
+table.mx td:first-child,table.mx th:first-child{text-align:left}
+.mk{display:inline-block;width:9px;height:9px;border-radius:9px;background:var(--accfill)}
+figure{margin:0}
+figcaption{color:var(--mute);font-size:14px;margin-top:10px;max-width:80ch}
+.map{background:var(--paper);border:1px solid var(--line);padding:14px}
+.map svg{display:block;width:100%;height:auto}
+pre{background:var(--paper);border:1px solid var(--line);padding:14px 16px;font-size:13px;line-height:1.55;margin:0;max-height:560px;overflow:auto}
+.codehead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+.copy{font:500 13px Geist,sans-serif;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:2px;padding:6px 12px;min-height:36px;cursor:pointer}
+.copy:focus-visible{outline:2px solid var(--accfill);outline-offset:2px}
+.note{font-size:14px;color:var(--mute)}
+.decided{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:18px}
+.decided div{background:var(--paper);border:1px solid var(--line);border-top:3px solid var(--accfill);padding:14px 16px;border-radius:2px}
+.decided b{display:block;font-size:15px;margin-bottom:4px}
+.decided span{font-size:14px;color:var(--mute);display:block;line-height:1.5}
+@media(max-width:900px){.decided{grid-template-columns:minmax(0,1fr)}}
+.tiers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0 0}
+.tier{background:var(--paper);border:1px solid var(--line);padding:14px;border-radius:2px}
+.tier b{display:block;font-size:15px;margin-bottom:4px}
+.tier span{font-size:14px;color:var(--mute);display:block}
+.tier .bar{height:6px;border-radius:999px;background:var(--accfill);margin-bottom:10px}
+@media(max-width:760px){.tiers{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.shot{margin:44px 0 0}
+.shot h3{margin:0 0 4px}
+.shot>p{color:var(--mute);font-size:15px;margin-bottom:12px}
+.built{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px;font-size:13px;color:var(--mute)}
+.built span{border:1px solid var(--line);border-radius:999px;padding:1px 9px;background:var(--paper);color:var(--ink)}
+.built span.own{border-color:var(--accfill);background:var(--tint)}
+.gantt{display:grid;grid-template-columns:minmax(170px,260px) minmax(0,1fr);gap:6px 14px;align-items:center;font-size:14px}
+.gantt .lane{position:relative;height:26px;background:repeating-linear-gradient(90deg,transparent 0 calc(100%/22 - 1px),var(--line) calc(100%/22 - 1px) calc(100%/22))}
+.gantt .b{position:absolute;top:3px;bottom:3px;border-radius:2px;background:var(--accfill);color:#1b130c;font-size:12px;font-weight:600;padding:0 6px;display:flex;align-items:center;white-space:nowrap;overflow:hidden}
+.gantt .b.alt{background:color-mix(in oklab,var(--accfill) 45%,var(--paper))}
+.gantt .weeks{display:flex;justify-content:space-between;color:var(--mute);font-size:12px}
+@media(max-width:600px){table.doc{font-size:13px}table.doc th,table.doc td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:left}.stack td::before{content:attr(data-l);color:var(--mute);flex:none}.gantt{grid-template-columns:minmax(0,1fr)}}
+
+/* ───────── Product frames: the shipping dark theme, built only from the shadcn kit below ───────── */
+.app{--k-bg:oklch(0.145 0.006 255);--k-card:oklch(0.185 0.008 255);--k-pop:oklch(0.21 0.009 255);--k-muted:oklch(0.25 0.01 255);--k-line:oklch(1 0 0 / 8%);--k-input:oklch(1 0 0 / 14%);--k-fg:oklch(0.958 0.003 255);--k-mfg:oklch(0.69 0.012 255);--k-acc:oklch(0.868 0.085 58);--k-acc-fg:oklch(0.22 0.035 55);--k-acc-ink:oklch(0.9 0.068 60);--k-acc-tint:color-mix(in oklab,oklch(0.868 0.085 58) 15%,transparent);--k-pos:oklch(0.76 0.16 158);--k-neg:oklch(0.68 0.2 18);--k-warn:oklch(0.86 0.14 90);--k-info:oklch(0.76 0.11 235);
+  color-scheme:dark;background:var(--k-bg);color:var(--k-fg);font:12px/1.45 Geist,ui-sans-serif,sans-serif;border:1px solid var(--k-line);border-radius:2px;box-shadow:0 24px 48px -24px rgb(0 0 0 / 55%);position:relative;overflow:hidden;text-align:left}
+.app *{box-sizing:border-box}
+.app button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.app button:focus-visible{outline:2px solid var(--k-acc);outline-offset:1px;border-radius:2px}
+.app .mono,.app .num{font-family:'Geist Mono',ui-monospace,monospace;font-size:11.5px;font-variant-numeric:tabular-nums}
+.fw{min-width:960px}
+.i{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.i.sm{width:12px;height:12px}
+/* Button */
+.b{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:28px;padding:0 10px;border-radius:2px;font-weight:500;white-space:nowrap;color:var(--k-fg)}
+.app .b-o{border:1px solid var(--k-input);background:oklch(1 0 0 / 3%)}
+.app .b-g{color:var(--k-mfg)}
+.app .b-g:hover,.app .b-o:hover{background:var(--k-muted);color:var(--k-fg)}
+.app .b-s{background:var(--k-muted)}
+.app .b-p{background:var(--k-acc);color:var(--k-acc-fg);font-weight:600}
+.b-i{width:28px;padding:0}
+.b-sm{height:24px;padding:0 8px;font-size:11.5px}
+.b-sm.b-i{width:24px;padding:0}
+/* Input, Select trigger */
+.in{display:flex;align-items:center;gap:6px;height:28px;padding:0 8px;border:1px solid var(--k-input);border-radius:2px;background:oklch(1 0 0 / 3%);color:var(--k-fg);min-width:0;white-space:nowrap;overflow:hidden}
+.in .ph{color:var(--k-mfg)}
+.sel::after{content:'';flex:none;width:5px;height:5px;margin-left:auto;border-right:1.5px solid var(--k-mfg);border-bottom:1.5px solid var(--k-mfg);transform:translateY(-2px) rotate(45deg)}
+.in.w60{width:60px;flex:none}.in.w80{width:84px;flex:none}.in.w120{width:120px;flex:none}
+/* Toggle group */
+.tg{display:inline-flex;border:1px solid var(--k-input);border-radius:2px;overflow:hidden;flex:none}
+.tg>button,.tg>span{height:26px;min-width:28px;padding:0 8px;display:inline-flex;align-items:center;justify-content:center;gap:4px;color:var(--k-mfg);border-right:1px solid var(--k-line)}
+.tg>:last-child{border-right:0}
+.tg>.on{background:var(--k-muted);color:var(--k-fg);box-shadow:inset 0 -2px 0 var(--k-acc)}
+/* Switch, checkbox, radio */
+.sw{width:28px;height:16px;border-radius:9px;background:oklch(1 0 0 / 16%);position:relative;flex:none;display:inline-block}
+.sw::after{content:'';position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:9px;background:var(--k-fg);transition:left .15s}
+.sw.on{background:var(--k-acc)}.sw.on::after{left:14px;background:var(--k-acc-fg)}
+.ck{width:14px;height:14px;border-radius:2px;border:1px solid var(--k-input);flex:none;display:inline-grid;place-items:center}
+.ck.on{background:var(--k-acc);border-color:var(--k-acc)}
+.ck.on::after{content:'';width:7px;height:4px;border-left:1.5px solid var(--k-acc-fg);border-bottom:1.5px solid var(--k-acc-fg);transform:translateY(-1px) rotate(-45deg)}
+.rd{width:14px;height:14px;border-radius:9px;border:1px solid var(--k-input);flex:none;display:inline-grid;place-items:center}
+.rd.on{border-color:var(--k-acc)}.rd.on::after{content:'';width:6px;height:6px;border-radius:9px;background:var(--k-acc)}
+/* Badge, kbd */
+.bd{display:inline-flex;align-items:center;gap:4px;height:18px;padding:0 6px;border-radius:999px;font-size:10.5px;font-weight:500;border:1px solid var(--k-input);color:var(--k-mfg);white-space:nowrap}
+.bd-s{background:var(--k-muted);border-color:transparent;color:var(--k-fg)}
+.bd-a{border-color:color-mix(in oklab,var(--k-acc) 55%,transparent);color:var(--k-acc-ink);background:var(--k-acc-tint)}
+.bd-w{border-color:color-mix(in oklab,var(--k-warn) 50%,transparent);color:var(--k-warn)}
+.bd-n{border-color:color-mix(in oklab,var(--k-neg) 50%,transparent);color:var(--k-neg)}
+.kbd{font:500 10.5px 'Geist Mono',monospace;color:var(--k-mfg);border:1px solid var(--k-input);border-bottom-width:2px;border-radius:2px;padding:0 4px;line-height:15px}
+.dot{width:6px;height:6px;border-radius:9px;background:var(--k-acc);display:inline-block;flex:none}
+.mfg{color:var(--k-mfg)}.pos{color:var(--k-pos)}.neg{color:var(--k-neg)}.acc{color:var(--k-acc-ink)}
+/* Toolbar */
+.bar{display:flex;align-items:center;gap:6px;height:42px;padding:0 10px;border-bottom:1px solid var(--k-line);background:var(--k-card);white-space:nowrap}
+.bar .sp{flex:1}
+.bar .ttl{font-weight:600;font-size:13px}
+.vsep{width:1px;height:18px;background:var(--k-line);margin:0 4px;flex:none}
+/* Frame body: grid + docked panel */
+.body{display:grid;grid-template-columns:minmax(0,1fr) 352px;min-height:470px}
+.body.wide{grid-template-columns:minmax(0,1fr) 440px}
+.body.solo{grid-template-columns:minmax(0,1fr)}
+.gridpane{overflow:hidden;border-right:1px solid var(--k-line);position:relative}
+.dim::after{content:'';position:absolute;inset:0;background:oklch(0 0 0 / 45%);pointer-events:none}
+/* Mini AG Grid */
+table.g{border-collapse:separate;border-spacing:0;width:100%;font-size:12px}
+table.g th,table.g td{height:30px;padding:0 10px;border-bottom:1px solid var(--k-line);white-space:nowrap;text-align:left}
+table.g th{height:34px;background:var(--k-card);color:var(--k-mfg);font-weight:500}
+table.g th .hc{display:flex;align-items:center;gap:5px}
+table.g th.n .hc{justify-content:flex-end}
+table.g th .hi{display:none;color:var(--k-acc-ink);font-weight:600}
+table.g td.n{text-align:right;font-family:'Geist Mono',monospace;font-size:11.5px}
+table.g tr.gr th{height:28px;text-align:center;border-right:1px solid var(--k-line)}
+table.g tr.gr th.gs{background:var(--k-acc-tint);color:var(--k-acc-ink);box-shadow:inset 0 -2px 0 var(--k-acc)}
+table.g tr.hit td{background:color-mix(in oklab,var(--k-neg) 14%,transparent)}
+table.g td.calc{background:color-mix(in oklab,var(--k-info) 5%,transparent)}
+/* Sheet (docked panel) */
+.sheet{display:flex;flex-direction:column;background:var(--k-card);min-height:100%}
+.sh-h{display:flex;align-items:flex-start;gap:8px;padding:12px 12px 10px}
+.sh-h .t{font-size:13.5px;font-weight:600;line-height:1.3}
+.sh-h .d{color:var(--k-mfg);font-size:11.5px}
+.sh-h .acts{margin-left:auto;display:flex;gap:2px;align-items:center}
+.sh-s{padding:0 12px 10px;display:flex;gap:6px;align-items:center}
+.sh-b{flex:1;overflow:auto;border-top:1px solid var(--k-line)}
+.sh-f{display:flex;align-items:center;gap:6px;padding:10px 12px;border-top:1px solid var(--k-line);background:var(--k-card)}
+.sh-f .sp{flex:1}
+/* Tabs */
+.tl{display:flex;gap:2px;padding:3px;margin:0 12px 10px;background:var(--k-muted);border-radius:2px}
+.tl>button{flex:1;height:24px;border-radius:2px;color:var(--k-mfg);font-weight:500;padding:0 6px;white-space:nowrap}
+.tl>button[aria-selected=true]{background:var(--k-bg);color:var(--k-fg);box-shadow:0 1px 2px rgb(0 0 0 / 40%)}
+.tl>button .n{color:var(--k-acc-ink);margin-left:3px}
+/* Accordion section + field rows: the one panel anatomy */
+.sec{border-bottom:1px solid var(--k-line)}
+.sec-h{display:flex;align-items:center;gap:8px;height:34px;padding:0 12px;font-weight:600}
+.sec-h .cv{width:6px;height:6px;border-right:1.5px solid var(--k-mfg);border-bottom:1.5px solid var(--k-mfg);transform:rotate(45deg) translateY(-2px);margin:0 2px}
+.sec-h .cnt{font:500 10.5px Geist,sans-serif;color:var(--k-acc-ink);background:var(--k-acc-tint);border-radius:999px;padding:0 6px;line-height:16px}
+.sec-h .cnt:empty{display:none}
+.sec-h .rs{margin-left:auto;color:var(--k-mfg);font-weight:500;font-size:11.5px;display:inline-flex;gap:4px;align-items:center}
+.sec-b{padding:0 12px 12px;display:grid;gap:6px}
+.row{display:grid;grid-template-columns:92px minmax(0,1fr);gap:8px;align-items:center;min-height:28px}
+.row>.lb{color:var(--k-mfg);display:flex;align-items:center;gap:6px}
+.row>.lb::before{content:'';width:5px;height:5px;border-radius:9px;flex:none;background:transparent}
+.row.chg>.lb{color:var(--k-fg)}
+.row.chg>.lb::before{background:var(--k-acc)}
+.row>.ct{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.row.full{grid-template-columns:minmax(0,1fr)}
+.hint{color:var(--k-mfg);font-size:11.5px}
+/* Color field */
+.swg{display:inline-flex;gap:4px;flex-wrap:wrap}
+.swg>button,.swg>span{width:20px;height:20px;border-radius:2px;box-shadow:inset 0 0 0 1px var(--k-input);position:relative}
+.swg>.on{outline:2px solid var(--k-acc);outline-offset:1px}
+.swg>.none::after{content:'';position:absolute;left:3px;right:3px;top:50%;height:1.5px;background:var(--k-neg);transform:rotate(-45deg)}
+/* Border editor */
+.bx{position:relative;width:132px;height:84px;flex:none}
+.bx button{position:absolute}
+.bx .sd{background:oklch(1 0 0 / 18%);border-radius:2px}
+.bx .sd.on{background:var(--k-acc)}
+.bx .s-top,.bx .s-bottom{left:16px;right:16px;height:6px}.bx .s-top{top:0}.bx .s-bottom{bottom:0}
+.bx .s-left,.bx .s-right{top:16px;bottom:16px;width:6px}.bx .s-left{left:0}.bx .s-right{right:0}
+.bx .mid{inset:14px;border:1px dashed var(--k-input);color:var(--k-mfg);font-size:11px;border-radius:2px}
+/* Ordered list */
+.ol{border:1px solid var(--k-line);border-radius:2px}
+.oli{display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;border-bottom:1px solid var(--k-line)}
+.oli:last-child{border-bottom:0}
+.oli .gp{color:var(--k-mfg);display:flex}
+.oli .r{margin-left:auto;display:flex;align-items:center;gap:6px}
+.oli.sel{background:var(--k-muted)}
+/* Menu, command */
+.menu{position:absolute;background:var(--k-pop);border:1px solid var(--k-line);border-radius:2px;box-shadow:0 18px 40px -10px rgb(0 0 0 / 70%);padding:4px;z-index:3}
+.mi{display:flex;align-items:center;gap:8px;min-height:30px;padding:0 8px;border-radius:2px;white-space:nowrap}
+.mi.hl{background:var(--k-muted)}
+.mi .sc{margin-left:auto;color:var(--k-mfg);font-size:11px;display:flex;gap:6px;align-items:center}
+.mi .ic{width:14px;display:flex;justify-content:center;color:var(--k-mfg)}
+.ml{color:var(--k-mfg);font-size:11px;font-weight:500;padding:8px 8px 4px;display:flex;align-items:center;gap:6px}
+.ms{height:1px;background:var(--k-line);margin:4px -4px}
+/* Dialog */
+.dlg{position:absolute;left:50%;top:34px;transform:translateX(-50%);background:var(--k-card);border:1px solid var(--k-line);border-radius:2px;box-shadow:0 30px 60px -12px rgb(0 0 0 / 75%);z-index:3;display:flex;flex-direction:column}
+.dlg>.sh-h{padding:16px 16px 6px}
+.dlg>.sh-h .t{font-size:15px}
+.dlg .bodyp{padding:8px 16px 16px;display:grid;gap:10px}
+/* Card, list rows */
+.card{border:1px solid var(--k-line);border-radius:2px;background:var(--k-bg)}
+.card-h{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--k-line);font-weight:600}
+.ci{display:flex;gap:8px;padding:8px 10px;border-bottom:1px solid var(--k-line);align-items:flex-start;line-height:1.45}
+.ci:last-child{border-bottom:0}
+.tr{display:grid;align-items:center;gap:10px;min-height:34px;padding:0 12px;border-bottom:1px solid var(--k-line)}
+.tr.hd{min-height:30px;color:var(--k-mfg);font-weight:500;background:var(--k-card)}
+.tr.sel{background:var(--k-muted)}
+/* Studio shell */
+.studio{display:grid;grid-template-columns:196px minmax(0,1fr);min-height:500px}
+.snav{border-right:1px solid var(--k-line);padding:8px;background:var(--k-card);display:flex;flex-direction:column;gap:1px}
+.snav .mi{color:var(--k-mfg)}
+.snav .mi .sc{font-family:'Geist Mono',monospace}
+.snav .mi.hl{color:var(--k-fg)}
+.snav .mi.hl .ic{color:var(--k-acc)}
+/* Toast */
+.toast{display:flex;gap:10px;align-items:flex-start;background:var(--k-pop);border:1px solid var(--k-line);border-radius:2px;padding:10px 12px;box-shadow:0 14px 30px -10px rgb(0 0 0 / 70%);width:320px}
+.toast .sev{width:3px;align-self:stretch;border-radius:2px;background:var(--k-warn);flex:none}
+/* CodeMirror */
+.cm{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);border:1px solid var(--k-input);border-radius:2px;background:var(--k-bg);font:12.5px/21px 'Geist Mono',ui-monospace,monospace}
+.cm.focus{border-color:var(--k-acc);box-shadow:0 0 0 2px color-mix(in oklab,var(--k-acc) 25%,transparent)}
+.cm-gut{padding:6px 8px 6px 10px;color:oklch(0.5 0.01 255);text-align:right;border-right:1px solid var(--k-line);user-select:none;display:flex;flex-direction:column}
+.cm-code{padding:6px 10px;white-space:pre;overflow:hidden}
+.cm-code .ln{min-height:21px}
+.cm-code .ln.act{background:oklch(1 0 0 / 3%);margin:0 -10px;padding:0 10px}
+.t-c{color:var(--k-acc-ink)}.t-f{color:oklch(0.8 0.1 210)}.t-s{color:oklch(0.83 0.12 150)}.t-n{color:oklch(0.85 0.12 85)}.t-k{color:oklch(0.76 0.13 305)}.t-o{color:var(--k-mfg)}
+.caret{display:inline-block;width:1.5px;height:16px;background:var(--k-acc);vertical-align:-3px;margin-left:1px}
+.lint{text-decoration:underline wavy var(--k-neg);text-underline-offset:4px;text-decoration-thickness:1px}
+.cm-ac{position:absolute;display:flex;z-index:2;font-family:Geist,sans-serif;font-size:12px;box-shadow:0 18px 40px -10px rgb(0 0 0 / 75%)}
+.cm-ac .lst{background:var(--k-pop);border:1px solid var(--k-line);border-radius:2px 0 0 2px;padding:4px;width:260px}
+.cm-ac .lst .mi{min-height:26px}
+.cm-ac .lst .mi b{font-family:'Geist Mono',monospace;font-weight:600;font-size:12px}
+.kd{width:20px;height:18px;border-radius:2px;display:grid;place-items:center;font:600 9.5px 'Geist Mono',monospace;flex:none}
+.kd.f{background:color-mix(in oklab,oklch(0.8 0.1 210) 18%,transparent);color:oklch(0.8 0.1 210)}
+.kd.c{background:var(--k-acc-tint);color:var(--k-acc-ink)}
+.cm-ac .info{background:var(--k-card);border:1px solid var(--k-line);border-left:0;border-radius:0 2px 2px 0;padding:10px 12px;width:270px;line-height:1.5}
+.cm-ac .info .sig{font:500 12px 'Geist Mono',monospace;margin-bottom:6px}
+.cm-ac .info .sig i{font-style:normal;color:var(--k-acc-ink);text-decoration:underline;text-underline-offset:3px}
+.cm-tip{position:absolute;z-index:2;background:var(--k-pop);border:1px solid var(--k-line);border-left:3px solid var(--k-neg);border-radius:2px;padding:8px 10px;font:12px/1.45 Geist,sans-serif;box-shadow:0 14px 30px -10px rgb(0 0 0 / 70%);width:300px}
+.cm-st{display:flex;align-items:center;gap:10px;padding:6px 2px 0;color:var(--k-mfg);font-size:11.5px;flex-wrap:wrap}
+.cm-st .ok{color:var(--k-pos)}
+/* VS Code */
+.vsc{--v-side:#181818;--v-line:#2b2b2b;--v-fg:#cccccc;--v-mute:#8b8b8b;--v-blue:#0078d4;background:#1f1f1f;color:var(--v-fg);font-size:12px}
+.vsc .vs-top{height:30px;display:flex;align-items:center;justify-content:center;border-bottom:1px solid var(--v-line);background:var(--v-side);color:var(--v-mute);font-size:11.5px}
+.vsc .vs-main{display:grid;grid-template-columns:42px 196px minmax(0,1fr) 330px;min-height:460px}
+.vsc .vs-act{background:var(--v-side);border-right:1px solid var(--v-line);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px;color:var(--v-mute)}
+.vsc .vs-exp{background:var(--v-side);border-right:1px solid var(--v-line);padding:8px 0}
+.vsc .vs-exp div{padding:2px 12px;white-space:nowrap;color:var(--v-mute)}
+.vsc .vs-exp .on{background:#37373d;color:var(--v-fg)}
+.vsc .vs-ed{font:12px/20px 'Geist Mono',monospace;padding:8px 0;white-space:pre;overflow:hidden;position:relative}
+.vsc .vs-ed .ln{display:block}.vsc .vs-ed .ln i{font-style:normal;display:inline-block;width:36px;text-align:right;padding-right:14px;margin-right:0;color:#6e7681}
+.vsc .j-k{color:#9cdcfe}.vsc .j-s{color:#ce9178}.vsc .j-n{color:#b5cea8}
+.vsc .vs-chat{border-left:1px solid var(--v-line);background:var(--v-side);display:flex;flex-direction:column}
+.vsc .vs-chat .h{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--v-line);font-weight:600}
+.vsc .vs-chat .m{padding:10px;display:grid;gap:8px;align-content:start;flex:1;line-height:1.45}
+.vsc .tool{border:1px solid var(--v-line);border-radius:2px;padding:6px 8px;background:#202020;color:var(--v-mute);font-size:11.5px}
+.vsc .tool b{color:var(--v-fg);font-weight:500}
+.vsc .vb{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:2px;background:var(--v-blue);color:#fff}
+.vsc .vb.s{background:#313131;color:var(--v-fg)}
+.vsc .vs-status{height:22px;display:flex;align-items:center;gap:14px;padding:0 10px;background:var(--v-blue);color:#fff;font-size:11px}
+.vsc .squig{text-decoration:underline wavy #f14c4c;text-underline-offset:4px}
+.vsc .hover{position:absolute;left:300px;top:190px;background:#252526;border:1px solid #454545;padding:8px 10px;font:12px/1.45 Geist,sans-serif;white-space:normal;width:330px;color:var(--v-fg);box-shadow:0 8px 20px rgb(0 0 0 / 50%)}
+@media (prefers-reduced-motion:reduce){.sw::after{transition:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-grip" viewBox="0 0 16 16"><circle cx="6" cy="4" r=".9"/><circle cx="10" cy="4" r=".9"/><circle cx="6" cy="8" r=".9"/><circle cx="10" cy="8" r=".9"/><circle cx="6" cy="12" r=".9"/><circle cx="10" cy="12" r=".9"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 16 16"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="6.5" rx="1"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></symbol>
+  <symbol id="i-star" viewBox="0 0 16 16"><path d="m8 2.5 1.7 3.5 3.8.5-2.8 2.6.7 3.8L8 11.1l-3.4 1.8.7-3.8-2.8-2.6 3.8-.5z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></symbol>
+  <symbol id="i-layout" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M2 6h12M6 6v7.5"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 16 16"><path d="M3 4.5h6M12 4.5h1M3 11.5h1M7 11.5h6"/><circle cx="10.5" cy="4.5" r="1.5"/><circle cx="5.5" cy="11.5" r="1.5"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 16 16"><path d="M8 2v3M8 11v3M2 8h3M11 8h3M4 4l1.5 1.5M10.5 10.5 12 12M12 4l-1.5 1.5M5.5 10.5 4 12"/></symbol>
+  <symbol id="i-cols" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="1"/><path d="M6 2.5v11M10 2.5v11"/></symbol>
+  <symbol id="i-rule" viewBox="0 0 16 16"><path d="M3 4h10M3 8h6M3 12h8"/><circle cx="12.5" cy="8" r="1.5"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 16 16"><path d="M4.5 11V7.5a3.5 3.5 0 0 1 7 0V11l1 1.5h-9zM6.5 13.5a1.5 1.5 0 0 0 3 0"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 16 16"><path d="m10.5 3 2.5 2.5-7 7H3.5V10z"/></symbol>
+  <symbol id="i-fx" viewBox="0 0 16 16"><path d="M9 3.5c-1.5-.5-2.5 0-2.8 1.6L4.8 13c-.3 1.4-1.2 1.8-2.3 1.3M4 7.5h4.5M9.5 8.5l4 4.5M13.5 8.5l-4 4.5"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2"/><path d="M8 1.8v1.7M8 12.5v1.7M1.8 8h1.7M12.5 8h1.7M3.6 3.6l1.2 1.2M11.2 11.2l1.2 1.2M3.6 12.4l1.2-1.2M11.2 4.8l1.2-1.2"/></symbol>
+  <symbol id="i-hist" viewBox="0 0 16 16"><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9M2.5 2.5v2.5H5M8 5v3l2 1.5"/></symbol>
+  <symbol id="i-down" viewBox="0 0 16 16"><path d="M8 3v8M4.5 7.5 8 11l3.5-3.5M3 13h10"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 16 16"><circle cx="8" cy="3.5" r=".9"/><circle cx="8" cy="8" r=".9"/><circle cx="8" cy="12.5" r=".9"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.5-3.5M3 3v2.5h2.5"/></symbol>
+  <symbol id="i-file" viewBox="0 0 16 16"><path d="M4 2h5l3 3v9H4zM9 2v3h3"/></symbol>
+  <symbol id="i-send" viewBox="0 0 16 16"><path d="M2.5 8 13.5 3 10 13.5 7.5 9z"/></symbol>
+</svg>
+
+<header class="top wrap">
+  <h1>Grid Studio: deep customization that never slows the grid</h1>
+  <p class="lede">Everything users can change about a grid becomes one versioned layout, edited through one set of typed operations. The column inspector, Grid Studio, the command palette, the AI assistant and a VS Code extension are five ways to issue those operations; a compiler turns the result into the cheapest AG Grid API calls.</p>
+  <p class="meta">Plan for <code>@widgetstools/datagrid</code> on AG Grid Enterprise 36, revision 3, with all ten decisions applied. Mockups use sample data.</p>
+  <div class="decided" aria-label="Decisions applied in this revision">
+    <div><b>Layouts live in IndexedDB</b><span>Export and import as files. A <code>seed.json</code> bootstraps grids and supplies the global layouts.</span></div>
+    <div><b>One Excel-like expression language</b><span>With aggregates over the whole book. It drives styling, alerts, calculated columns and editing rules, typed in CodeMirror.</span></div>
+    <div><b>The assistant sees real context</b><span>Sample rows, schema and grid metadata, with a per-app list of columns to hold back.</span></div>
+    <div><b>MCP ships as a VS Code extension</b><span>For Copilot agent mode and for Claude. Non-production only, enforced in the build and in the server.</span></div>
+    <div><b>Creation-only options are allowed</b><span>Changing one rebuilds the grid with its state carried over, after a confirmation.</span></div>
+    <div><b>Anyone can share their layouts</b><span>Global layouts from <code>seed.json</code> are available to every user and read-only.</span></div>
+  </div>
+</header>
+
+<div class="wrap">
+<figure class="map">
+<svg viewBox="0 0 1180 470" role="img" aria-label="Three ways in (Studio UI, AI assistant, VS Code through MCP) send typed operations to one operations layer, which updates a versioned layout stored in IndexedDB and seeded from seed.json; a compiler turns the layout into five kinds of AG Grid API calls.">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--mute)"/></marker>
+    <marker id="aa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--accfill)"/></marker>
+  </defs>
+  <g fill="none" stroke="var(--line)" stroke-width="1.2"><rect x="10" y="30" width="250" height="410" rx="3"/><rect x="925" y="30" width="245" height="410" rx="3"/></g>
+  <g font-size="13" fill="var(--mute)" font-family="Geist,sans-serif"><text x="24" y="54">Ways in</text><text x="939" y="54">AG Grid API calls</text></g>
+  <g font-family="Geist,sans-serif" font-size="14" fill="var(--ink)">
+    <rect x="26" y="72" width="218" height="98" rx="3" fill="var(--paper)" stroke="var(--line)"/>
+    <text x="40" y="98" font-weight="700">Studio UI</text>
+    <text x="40" y="120" font-size="12.5" fill="var(--mute)">Format toolbar, column inspector,</text>
+    <text x="40" y="138" font-size="12.5" fill="var(--mute)">Grid Studio, command palette,</text>
+    <text x="40" y="156" font-size="12.5" fill="var(--mute)">layout menu</text>
+    <rect x="26" y="190" width="218" height="98" rx="3" fill="var(--paper)" stroke="var(--line)"/>
+    <text x="40" y="216" font-weight="700">AI assistant</text>
+    <text x="40" y="238" font-size="12.5" fill="var(--mute)">Plain English in, a change set</text>
+    <text x="40" y="256" font-size="12.5" fill="var(--mute)">out; previewed, then applied</text>
+    <text x="40" y="274" font-size="12.5" fill="var(--mute)">by the user</text>
+    <rect x="26" y="308" width="218" height="116" rx="3" fill="var(--paper)" stroke="var(--line)"/>
+    <text x="40" y="334" font-weight="700">VS Code extension (MCP)</text>
+    <text x="40" y="356" font-size="12.5" fill="var(--mute)">Copilot agent mode, Claude Code,</text>
+    <text x="40" y="374" font-size="12.5" fill="var(--mute)">Claude Desktop. Edits seed.json</text>
+    <text x="40" y="392" font-size="12.5" fill="var(--mute)">and drives a dev grid; never</text>
+    <text x="40" y="410" font-size="12.5" fill="var(--mute)">production</text>
+    <rect x="340" y="170" width="200" height="138" rx="3" fill="var(--tint)" stroke="var(--accfill)" stroke-width="1.6"/>
+    <text x="440" y="200" text-anchor="middle" font-size="15" font-weight="700">Operations</text>
+    <text x="440" y="222" text-anchor="middle" font-size="12.5">about 50 typed ops</text>
+    <text x="440" y="242" text-anchor="middle" font-size="12.5">validated, explained in words,</text>
+    <text x="440" y="262" text-anchor="middle" font-size="12.5">each with an inverse for undo</text>
+    <text x="440" y="290" text-anchor="middle" font-size="12" fill="var(--acc)">one vocabulary for every caller</text>
+    <rect x="600" y="160" width="190" height="158" rx="3" fill="var(--paper)" stroke="var(--line)"/>
+    <text x="695" y="190" text-anchor="middle" font-size="15" font-weight="700">Layout</text>
+    <text x="695" y="212" text-anchor="middle" font-size="12.5" fill="var(--mute)">versioned JSON: columns,</text>
+    <text x="695" y="232" text-anchor="middle" font-size="12.5" fill="var(--mute)">calculated columns, groups,</text>
+    <text x="695" y="252" text-anchor="middle" font-size="12.5" fill="var(--mute)">rules, alerts, editing,</text>
+    <text x="695" y="272" text-anchor="middle" font-size="12.5" fill="var(--mute)">options, column state</text>
+    <text x="695" y="300" text-anchor="middle" font-size="12" fill="var(--acc)">draft on top of a saved version</text>
+    <rect x="600" y="360" width="190" height="64" rx="3" fill="var(--paper)" stroke="var(--line)"/>
+    <text x="695" y="387" text-anchor="middle" font-weight="700">IndexedDB</text>
+    <text x="695" y="407" text-anchor="middle" font-size="12" fill="var(--mute)">seeded from seed.json</text>
+    <rect x="600" y="72" width="190" height="56" rx="3" fill="var(--paper)" stroke="var(--line)"/>
+    <text x="695" y="97" text-anchor="middle" font-weight="700">Compiler</text>
+    <text x="695" y="116" text-anchor="middle" font-size="12" fill="var(--mute)">diffs old and new layout</text>
+  </g>
+  <g stroke="var(--mute)" stroke-width="1.4" fill="none">
+    <path d="M244 121 C300 121 300 205 338 205" marker-end="url(#ar)"/>
+    <path d="M244 239 L338 239" marker-end="url(#ar)"/>
+    <path d="M244 366 C300 366 300 273 338 273" marker-end="url(#ar)"/>
+    <path d="M680 318 L680 358" marker-end="url(#ar)"/>
+    <path d="M710 358 L710 320" marker-end="url(#ar)"/>
+    <path d="M695 160 L695 130" marker-end="url(#ar)"/>
+  </g>
+  <path d="M540 239 L598 239" stroke="var(--accfill)" stroke-width="2" marker-end="url(#aa)" fill="none"/>
+  <path d="M790 100 L920 100" stroke="var(--accfill)" stroke-width="2" marker-end="url(#aa)" fill="none"/>
+  <g font-family="Geist,sans-serif" font-size="12" fill="var(--mute)">
+    <text x="270" y="228" text-anchor="middle">ops</text>
+    <text x="569" y="229" text-anchor="middle">apply</text>
+    <text x="672" y="342" text-anchor="end">save version</text>
+    <text x="718" y="342">load</text>
+    <text x="855" y="90" text-anchor="middle">smallest change</text>
+  </g>
+  <g font-family="Geist,sans-serif" font-size="13" fill="var(--ink)">
+    <rect x="941" y="72" width="214" height="56" rx="3" fill="var(--paper)" stroke="var(--line)"/><text x="955" y="96" font-weight="600">Scoped stylesheet</text><text x="955" y="115" font-size="12" fill="var(--mute)">header and cell styles: no grid work</text>
+    <rect x="941" y="138" width="214" height="56" rx="3" fill="var(--paper)" stroke="var(--line)"/><text x="955" y="162" font-weight="600">applyColumnState</text><text x="955" y="181" font-size="12" fill="var(--mute)">order, width, pin, sort, hide</text>
+    <rect x="941" y="204" width="214" height="56" rx="3" fill="var(--paper)" stroke="var(--line)"/><text x="955" y="228" font-weight="600">Column def patch</text><text x="955" y="247" font-size="12" fill="var(--mute)">formats, calculated, editing, groups</text>
+    <rect x="941" y="270" width="214" height="56" rx="3" fill="var(--paper)" stroke="var(--line)"/><text x="955" y="294" font-weight="600">Compiled rules</text><text x="955" y="313" font-size="12" fill="var(--mute)">cell, row and header classes</text>
+    <rect x="941" y="336" width="214" height="56" rx="3" fill="var(--paper)" stroke="var(--line)"/><text x="955" y="360" font-weight="600">setGridOption</text><text x="955" y="379" font-size="12" fill="var(--mute)">runtime options; others rebuild</text>
+    <text x="955" y="420" font-size="12" fill="var(--mute)">then refresh only touched columns</text>
+  </g>
+</svg>
+<figcaption>Every customization, whoever makes it, is an operation on the layout. The compiler compares the old and new layout and makes only the AG Grid calls the difference needs; styling never re-renders cells.</figcaption>
+</figure>
+</div>
+
+<nav class="toc" aria-label="Sections"><div class="scroll">
+  <a href="#principles">Principles</a><a href="#screens">Screens</a><a href="#kit">Component kit</a><a href="#model">Layout and seed</a><a href="#expressions">Expressions</a><a href="#ops">Operations</a><a href="#runtime">Speed</a><a href="#mcp">VS Code and MCP</a><a href="#assistant">Assistant</a><a href="#packages">Packages and size</a><a href="#roadmap">Roadmap</a><a href="#questions">Settled questions</a>
+</div></nav>
+
+<main class="wrap">
+
+<section id="principles">
+  <h2>Six rules keep the power from turning into clutter</h2>
+  <div class="cols">
+    <ul class="tight">
+      <li><b>Edit where you look.</b> Right-click a header or a cell and customize that thing. Nobody has to learn a settings tree to bold a column.</li>
+      <li><b>One panel anatomy everywhere.</b> Every panel is a header, tabs, collapsible sections of labelled rows, and a footer that counts your changes. Learn one panel and you know them all.</li>
+      <li><b>The grid is the preview.</b> Changes apply to the real grid at once as a draft. Rows that differ from the default carry an apricot dot, and every section shows how many changes it holds.</li>
+    </ul>
+    <ul class="tight">
+      <li><b>Simple first, exact when needed.</b> Rules start as a point-and-click builder and switch to an expression with one click; colors start as theme swatches and open to any CSS color.</li>
+      <li><b>One model, every front end.</b> The panels, the palette, the assistant and the VS Code extension all speak the same operations, so a change made by Copilot or Claude looks and undoes exactly like one made by hand.</li>
+      <li><b>Small code, fast grid.</b> Shadcn components only, about ten shared composites, panels generated from the schema where possible, and a 15,000-line cap that CI enforces. Data updates never render React.</li>
+    </ul>
+  </div>
+  <div class="tiers">
+    <div class="tier"><div class="bar" style="width:100%"></div><b>Quick: format toolbar</b><span>Already built. Bold, colors, borders, number formats and templates for the selected columns.</span></div>
+    <div class="tier"><div class="bar" style="width:70%"></div><b>Focused: column inspector</b><span>A docked panel for one column: header, cells, format, editing. ⌘I or the header menu.</span></div>
+    <div class="tier"><div class="bar" style="width:40%"></div><b>Whole grid: Grid Studio</b><span>Columns and groups, calculated columns, rules, alerts and every grid option.</span></div>
+    <div class="tier"><div class="bar" style="width:16%"></div><b>Exact: expressions and JSON</b><span>The expression editor, and the raw layout JSON checked against the schema.</span></div>
+  </div>
+</section>
+
+<section id="screens">
+  <h2>The screens, as they will ship</h2>
+  <p>Every frame below is built from the same kit: shadcn primitives plus about ten shared composites, listed under each frame. Apricot marks three things only: the primary action, the selected value, and a change from the default.</p>
+
+  <div class="shot">
+    <h3>Layouts sit in the main toolbar, with global, personal and shared ones apart</h3>
+    <p>The trigger shows the layout's name, version and a dot for unsaved changes. Global layouts come from <code>seed.json</code>; they carry a lock and can only be copied.</p>
+    <div class="scroll"><div class="app fw">
+      <div class="bar">
+        <span class="ttl">Orders</span><span class="bd bd-s mono">2,000 rows</span><span class="vsep"></span>
+        <button class="b b-o" aria-expanded="true"><svg class="i"><use href="#i-layout"/></svg>Trader view <span class="mfg">v7</span><span class="dot" title="Unsaved changes"></span><svg class="i sm"><use href="#i-chev"/></svg></button>
+        <span class="mfg">3 unsaved changes</span><button class="b b-p b-sm">Save v8</button><button class="b b-g b-sm">Discard</button>
+        <span class="sp"></span>
+        <button class="b b-g">Columns</button><button class="b b-g">Filters</button><span class="vsep"></span>
+        <button class="b b-o"><svg class="i"><use href="#i-spark"/></svg>Ask<span class="kbd">⌘J</span></button>
+        <button class="b b-o"><svg class="i"><use href="#i-sliders"/></svg>Customize</button>
+      </div>
+      <div class="body solo" style="min-height:440px">
+        <div class="gridpane dim"><table class="g" data-cols="order,symbol,side,qty,price,notional,share"></table></div>
+      </div>
+      <div class="menu" style="left:96px;top:46px;width:372px">
+        <div class="in" style="margin:2px 2px 4px;border:0;background:transparent"><svg class="i mfg"><use href="#i-search"/></svg><span class="ph">Find a layout</span></div>
+        <div class="ms"></div>
+        <div class="ml"><svg class="i sm"><use href="#i-lock"/></svg>Global, for everyone</div>
+        <div class="mi"><span class="ic"></span>Desk default<span class="sc"><span class="bd">default</span>seed v4</span></div>
+        <div class="mi"><span class="ic"></span>End-of-day review<span class="sc">seed v4</span></div>
+        <div class="ml">My layouts</div>
+        <div class="mi hl"><span class="ic acc"><svg class="i"><use href="#i-check"/></svg></span>Trader view<span class="dot"></span><span class="sc">v7, 2 min ago</span></div>
+        <div class="mi"><span class="ic"></span>Risk check<span class="sc">v3, yesterday</span></div>
+        <div class="mi"><span class="ic"></span>Compact numbers<span class="sc">v1, 4 Nov</span></div>
+        <div class="ml">Shared with me</div>
+        <div class="mi"><span class="ic"></span>Scalping view<span class="sc">from Ana, imported</span></div>
+        <div class="ms"></div>
+        <div class="mi"><span class="ic"></span>Save as v8<span class="sc"><span class="kbd">⌘S</span></span></div>
+        <div class="mi"><span class="ic"></span>Save as a new layout…</div>
+        <div class="mi"><span class="ic"><svg class="i"><use href="#i-hist"/></svg></span>History, import and export…</div>
+        <div class="mi"><span class="ic"><svg class="i"><use href="#i-star"/></svg></span>Use as my default for Orders</div>
+      </div>
+    </div></div>
+    <div class="built">Built from <span>DropdownMenu</span><span>Command</span><span>Button</span><span>Badge</span><span class="own">SearchList</span></div>
+  </div>
+
+  <div class="shot">
+    <h3>The column inspector docks beside the grid, and the grid is the preview</h3>
+    <p>Try it: switch tabs, set alignment, fill and font weight, or click sides of the border box. The Price column restyles as you click, the dots and counts track changes from the default, and the JSON tab shows exactly what gets saved.</p>
+    <div class="scroll"><div class="app fw" id="ins">
+      <div class="bar">
+        <span class="ttl">Orders</span><span class="vsep"></span>
+        <button class="b b-o"><svg class="i"><use href="#i-layout"/></svg>Trader view <span class="mfg">v7</span><span class="dot"></span><svg class="i sm"><use href="#i-chev"/></svg></button>
+        <span class="sp"></span><button class="b b-o"><svg class="i"><use href="#i-sliders"/></svg>Customize</button>
+      </div>
+      <div class="body" style="min-height:560px">
+        <div class="gridpane"><table class="g" data-cols="order,symbol,side,qty,price,notional" data-icon="price"></table></div>
+        <div class="sheet">
+          <div class="sh-h">
+            <div><div class="t">Customize column</div><div class="d">Changes show in the grid as you make them</div></div>
+            <div class="acts"><button class="b b-g b-i b-sm" aria-label="More"><svg class="i"><use href="#i-dots"/></svg></button><button class="b b-g b-i b-sm" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></div>
+          </div>
+          <div class="sh-s"><span class="in sel" style="flex:1"><b>Price</b><span class="mfg">price</span></span><span class="bd">number</span></div>
+          <div class="tl" role="tablist" data-tabs="ins">
+            <button role="tab" aria-selected="false" data-tab="header">Header<span class="n" data-cnt="h"></span></button>
+            <button role="tab" aria-selected="true" data-tab="cells">Cells<span class="n" data-cnt="c b"></span></button>
+            <button role="tab" aria-selected="false" data-tab="format">Format</button>
+            <button role="tab" aria-selected="false" data-tab="editing">Editing</button>
+            <button role="tab" aria-selected="false" data-tab="json">JSON</button>
+          </div>
+          <div class="sh-b">
+            <div data-panel="cells">
+              <div class="sec"><div class="sec-h"><span class="cv"></span>Text<span class="cnt"></span><button class="rs" data-reset="c.weight c.italic c.underline c.ink">Reset</button></div>
+                <div class="sec-b">
+                  <div class="row"><span class="lb">Font</span><span class="ct"><span class="in sel" style="flex:1">Geist Mono</span><span class="in w60">12</span></span></div>
+                  <div class="row" data-keys="c.weight c.italic c.underline"><span class="lb">Style</span><span class="ct"><span class="tg" data-k="c.weight"><button data-v="400">Regular</button><button data-v="600">Semibold</button><button data-v="700">Bold</button></span><span class="tg"><button data-bool="c.italic" aria-label="Italic"><i>I</i></button><button data-bool="c.underline" aria-label="Underline"><u>U</u></button></span></span></div>
+                  <div class="row" data-keys="c.ink"><span class="lb">Color</span><span class="ct"><span class="swg" data-k="c.ink"><button data-v="default" style="background:var(--k-fg)" aria-label="Default"></button><button data-v="muted" style="background:var(--k-mfg)" aria-label="Muted"></button><button data-v="accent" style="background:var(--k-acc)" aria-label="Accent"></button><button data-v="positive" style="background:var(--k-pos)" aria-label="Positive"></button><button data-v="negative" style="background:var(--k-neg)" aria-label="Negative"></button><button data-v="info" style="background:var(--k-info)" aria-label="Info"></button></span></span></div>
+                </div></div>
+              <div class="sec"><div class="sec-h"><span class="cv"></span>Fill and alignment<span class="cnt"></span><button class="rs" data-reset="c.fill c.align">Reset</button></div>
+                <div class="sec-b">
+                  <div class="row" data-keys="c.fill"><span class="lb">Fill</span><span class="ct"><span class="swg" data-k="c.fill"><button class="none" data-v="none" aria-label="No fill"></button><button data-v="neutral" style="background:color-mix(in oklab,white 9%,var(--k-bg))" aria-label="Neutral"></button><button data-v="accent" style="background:color-mix(in oklab,var(--k-acc) 30%,var(--k-bg))" aria-label="Accent tint"></button><button data-v="positive" style="background:color-mix(in oklab,var(--k-pos) 28%,var(--k-bg))" aria-label="Positive tint"></button><button data-v="negative" style="background:color-mix(in oklab,var(--k-neg) 28%,var(--k-bg))" aria-label="Negative tint"></button><button data-v="info" style="background:color-mix(in oklab,var(--k-info) 28%,var(--k-bg))" aria-label="Info tint"></button></span><button class="b b-g b-sm">Custom…</button></span></div>
+                  <div class="row" data-keys="c.align"><span class="lb">Align</span><span class="ct"><span class="tg" data-k="c.align"><button data-v="left">Left</button><button data-v="center">Center</button><button data-v="right">Right</button></span></span></div>
+                </div></div>
+              <div class="sec"><div class="sec-h"><span class="cv"></span>Borders<span class="cnt"></span><button class="rs" data-reset="b.top b.right b.bottom b.left b.w b.s b.c">Reset</button></div>
+                <div class="sec-b">
+                  <div class="row full" data-keys="b.top b.right b.bottom b.left b.w b.s b.c"><span class="ct" style="align-items:flex-start;gap:14px;flex-wrap:nowrap">
+                    <span class="bx"><button class="sd s-top" data-side="top" aria-label="Top border"></button><button class="sd s-left" data-side="left" aria-label="Left border"></button><button class="sd s-right" data-side="right" aria-label="Right border"></button><button class="sd s-bottom" data-side="bottom" aria-label="Bottom border"></button><button class="mid" data-side="all">All sides</button></span>
+                    <span style="display:grid;gap:6px">
+                      <span class="tg" data-k="b.w"><button data-v="1">1px</button><button data-v="2">2px</button><button data-v="3">3px</button></span>
+                      <span class="tg" data-k="b.s"><button data-v="solid">Solid</button><button data-v="dashed">Dash</button><button data-v="dotted">Dot</button></span>
+                      <span class="swg" data-k="b.c"><button data-v="muted" style="background:var(--k-mfg)" aria-label="Muted line"></button><button data-v="accent" style="background:var(--k-acc)" aria-label="Accent line"></button><button data-v="positive" style="background:var(--k-pos)" aria-label="Positive line"></button><button data-v="negative" style="background:var(--k-neg)" aria-label="Negative line"></button></span>
+                    </span></span></div>
+                  <div class="hint" id="bsay"></div>
+                </div></div>
+              <div class="sec"><div class="sec-h"><span class="cv"></span>Cell parts<span class="cnt">1</span><span class="rs">Drag or Alt+↑↓ to reorder</span></div>
+                <div class="sec-b"><div class="ol">
+                  <div class="oli"><span class="gp"><svg class="i"><use href="#i-grip"/></svg></span>Change arrow<span class="r"><span class="mfg">when Price changes</span><span class="sw on"></span></span></div>
+                  <div class="oli"><span class="gp"><svg class="i"><use href="#i-grip"/></svg></span>Value<span class="r"><span class="sw on"></span></span></div>
+                  <div class="oli"><span class="gp"><svg class="i"><use href="#i-grip"/></svg></span>Data bar<span class="r"><span class="sw"></span></span></div>
+                  <div class="oli"><span class="gp"><svg class="i"><use href="#i-grip"/></svg></span>Badge<span class="r"><span class="sw"></span></span></div>
+                </div></div></div>
+            </div>
+            <div data-panel="header" hidden>
+              <div class="sec"><div class="sec-h"><span class="cv"></span>Label<span class="cnt"></span></div>
+                <div class="sec-b">
+                  <div class="row"><span class="lb">Text</span><span class="ct"><span class="in" style="flex:1">Price</span></span></div>
+                  <div class="row"><span class="lb">Tooltip</span><span class="ct"><span class="in" style="flex:1">Limit price in USD</span></span></div>
+                  <div class="row" data-keys="h.case h.weight"><span class="lb">Style</span><span class="ct"><span class="tg" data-k="h.weight"><button data-v="500">Medium</button><button data-v="700">Bold</button></span><span class="tg" data-k="h.case"><button data-v="none">Aa</button><button data-v="upper">AA</button></span></span></div>
+                  <div class="row" data-keys="h.fill"><span class="lb">Fill</span><span class="ct"><span class="swg" data-k="h.fill"><button class="none" data-v="none" aria-label="No fill"></button><button data-v="accent" style="background:color-mix(in oklab,var(--k-acc) 30%,var(--k-bg))" aria-label="Accent tint"></button><button data-v="info" style="background:color-mix(in oklab,var(--k-info) 28%,var(--k-bg))" aria-label="Info tint"></button></span></span></div>
+                  <div class="row" data-keys="h.under"><span class="lb">Underline</span><span class="ct"><span class="tg" data-k="h.under"><button data-v="none">None</button><button data-v="accent">Accent</button><button data-v="muted">Muted</button></span></span></div>
+                </div></div>
+              <div class="sec"><div class="sec-h"><span class="cv"></span>Icon<span class="cnt"></span></div>
+                <div class="sec-b">
+                  <div class="row" data-keys="h.icon"><span class="lb">Position</span><span class="ct"><span class="tg" data-k="h.icon"><button data-v="none">None</button><button data-v="before">Before</button><button data-v="after">After</button></span><span class="in sel w80">$ dollar</span></span></div>
+                </div></div>
+              <div class="sec"><div class="sec-h"><span class="cv"></span>Header parts<span class="rs">Drag or Alt+↑↓ to reorder</span></div>
+                <div class="sec-b"><div class="ol">
+                  <div class="oli"><span class="gp"><svg class="i"><use href="#i-grip"/></svg></span>Sort indicator<span class="r"><span class="sw on"></span></span></div>
+                  <div class="oli sel"><span class="gp"><svg class="i"><use href="#i-grip"/></svg></span>Label and icon<span class="r"><span class="sw on"></span></span></div>
+                  <div class="oli"><span class="gp"><svg class="i"><use href="#i-grip"/></svg></span>Filter button<span class="r"><span class="mfg">on hover</span><span class="sw on"></span></span></div>
+                  <div class="oli"><span class="gp"><svg class="i"><use href="#i-grip"/></svg></span>Menu button<span class="r"><span class="mfg">on hover</span><span class="sw on"></span></span></div>
+                </div></div></div>
+            </div>
+            <div data-panel="format" hidden>
+              <div class="sec"><div class="sec-h"><span class="cv"></span>Number<span class="cnt">2</span><button class="rs">Reset</button></div>
+                <div class="sec-b">
+                  <div class="row"><span class="lb">Style</span><span class="ct"><span class="in sel" style="flex:1">Number</span></span></div>
+                  <div class="row chg"><span class="lb">Decimals</span><span class="ct"><span class="tg"><button>−</button><span class="mono" style="color:var(--k-fg)">2</span><button>+</button></span><span class="hint">504.49</span></span></div>
+                  <div class="row chg"><span class="lb">Separators</span><span class="ct"><span class="sw on"></span><span class="hint">1,234.50</span></span></div>
+                  <div class="row"><span class="lb">Scale</span><span class="ct"><span class="tg"><button class="on">None</button><button>K</button><button>M</button><button>B</button></span></span></div>
+                  <div class="row"><span class="lb">Negative</span><span class="ct"><span class="tg"><button class="on mono">-1.00</button><button class="mono">(1.00)</button><button class="neg mono">-1.00</button></span></span></div>
+                  <div class="row"><span class="lb">Prefix, suffix</span><span class="ct"><span class="in w60"><span class="ph">none</span></span><span class="in w60"><span class="ph">none</span></span></span></div>
+                </div></div>
+              <div class="sec"><div class="sec-h"><span class="cv"></span>Templates</div>
+                <div class="sec-b"><div class="row full"><span class="ct"><span class="bd">Price</span><span class="bd">Quantity</span><span class="bd">Notional</span><span class="bd">P&amp;L</span><span class="bd">Change %</span><span class="bd">Bond 32nds</span></span></div></div></div>
+            </div>
+            <div data-panel="editing" hidden>
+              <div class="sec"><div class="sec-h"><span class="cv"></span>Who can edit<span class="cnt">1</span></div>
+                <div class="sec-b">
+                  <div class="row chg"><span class="lb">Editable</span><span class="ct"><span class="tg"><button>Never</button><button>Always</button><button class="on">When…</button></span></span></div>
+                  <div class="row full"><div class="cm"><div class="cm-gut"><span>1</span></div><div class="cm-code"><div class="ln"><span class="t-c">[Status]</span> <span class="t-k">IN</span> <span class="t-o">(</span><span class="t-s">"NEW"</span><span class="t-o">,</span> <span class="t-s">"PARTIAL"</span><span class="t-o">)</span></div></div></div></div>
+                </div></div>
+              <div class="sec"><div class="sec-h"><span class="cv"></span>Editor</div>
+                <div class="sec-b">
+                  <div class="row"><span class="lb">Type</span><span class="ct"><span class="in sel" style="flex:1">Number</span></span></div>
+                  <div class="row"><span class="lb">Step, min</span><span class="ct"><span class="in w60 mono">0.01</span><span class="in w60 mono">0.01</span></span></div>
+                </div></div>
+              <div class="sec"><div class="sec-h"><span class="cv"></span>Checks before saving<span class="cnt">2</span><button class="rs"><svg class="i sm"><use href="#i-plus"/></svg>Add</button></div>
+                <div class="sec-b"><div class="card">
+                  <div class="ci"><span class="bd bd-n">Block</span><div><span class="mono">[Price] &lt;= 0</span><div class="mfg">Price must be above zero</div></div></div>
+                  <div class="ci"><span class="bd bd-w">Confirm</span><div><span class="mono">ABS([Price] / PREV([Price]) - 1) &gt; 5%</span><div class="mfg">Price moved more than 5%. Keep it?</div></div></div>
+                </div></div></div>
+            </div>
+            <div data-panel="json" hidden>
+              <div class="sec-b" style="padding-top:12px"><div class="hint">Only values that differ from the default are saved.</div>
+                <div class="cm"><div class="cm-gut" id="jsong"></div><div class="cm-code" id="jsonc"></div></div></div>
+            </div>
+          </div>
+          <div class="sh-f"><span class="mfg" id="inscount"></span><span class="sp"></span><button class="b b-g" data-reset="all">Reset column</button><button class="b b-p">Done</button></div>
+        </div>
+      </div>
+    </div></div>
+    <div class="built">Built from <span>Sheet</span><span>Tabs</span><span>Accordion</span><span>ToggleGroup</span><span>Select</span><span>Input</span><span>Switch</span><span class="own">FieldRow</span><span class="own">StyleFields</span><span class="own">ColorField</span><span class="own">BorderEditor</span><span class="own">OrderedList</span><span class="own">ExpressionEditor</span></div>
+  </div>
+
+  <div class="shot">
+    <h3>Calculated columns and every expression use one CodeMirror editor</h3>
+    <p>Columns, functions and known values complete as you type, with the signature and an example beside the list. Errors underline the exact spot and offer a fix, and the status line shows the type and a live result before anything is saved.</p>
+    <div class="scroll"><div class="app fw" style="min-height:560px">
+      <div class="bar"><span class="ttl">Orders</span><span class="sp"></span><button class="b b-o"><svg class="i"><use href="#i-sliders"/></svg>Customize</button></div>
+      <div class="body solo" style="min-height:518px"><div class="gridpane dim"><table class="g" data-cols="order,symbol,side,qty,price,notional,share"></table></div></div>
+      <div class="dlg" style="width:640px">
+        <div class="sh-h"><div><div class="t">Add calculated column</div><div class="d">A column computed from other columns. It sorts, filters and groups like any other.</div></div><div class="acts"><button class="b b-g b-i b-sm" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></div></div>
+        <div class="bodyp">
+          <div class="row"><span class="lb">Name</span><span class="ct"><span class="in" style="flex:1">Book share</span><span class="in sel w120">After Notional</span></span></div>
+          <div class="row"><span class="lb">Formula</span><span class="ct"><span class="hint">Type <span class="kbd">[</span> for columns, or start a function name</span></span></div>
+          <div class="cm focus">
+            <div class="cm-gut"><span>1</span><span>2</span></div>
+            <div class="cm-code"><div class="ln"><span class="t-f">IF</span><span class="t-o">(</span><span class="t-c">[Side]</span> <span class="t-o">=</span> <span class="t-s">"SELL"</span><span class="t-o">,</span> <span class="t-n">-1</span><span class="t-o">,</span> <span class="t-n">1</span><span class="t-o">)</span> <span class="t-o">*</span> <span class="t-c">[Notional]</span></div><div class="ln act">  <span class="t-o">/</span> <span class="t-f">SU</span><span class="caret"></span></div></div>
+            <div class="cm-ac" style="left:76px;top:50px">
+              <div class="lst">
+                <div class="mi hl"><span class="kd f">fx</span><b><u>SU</u>M</b><span class="sc">book aggregate</span></div>
+                <div class="mi"><span class="kd f">fx</span><b><u>SU</u>MIF</b><span class="sc">book aggregate</span></div>
+                <div class="mi"><span class="kd f">fx</span><b><u>SU</u>MIFS</b><span class="sc">book aggregate</span></div>
+                <div class="mi"><span class="kd f">fx</span><b><u>SU</u>BSTITUTE</b><span class="sc">text</span></div>
+                <div class="mi"><span class="kd c">col</span><b>[<u>Su</u>bmitted]</b><span class="sc">date</span></div>
+              </div>
+              <div class="info">
+                <div class="sig">SUM(<i>range</i>, [scope])</div>
+                <div>Total of a column across the whole book. Recomputed only when its rows change.</div>
+                <div class="mfg" style="margin-top:6px">Scope: <span class="mono">BOOK</span> (default) or <span class="mono">VISIBLE</span> for rows that pass the filters.</div>
+                <div class="mono acc" style="margin-top:8px">SUM([Notional]) = 1,180,000,000</div>
+              </div>
+            </div>
+          </div>
+          <div class="cm-st"><span class="ok">● Number</span><span>Shown as basis points, 1 decimal</span><span style="margin-left:auto" class="mono">0.2 ms per 1,000 rows</span></div>
+          <div class="card">
+            <div class="tr hd" style="grid-template-columns:1fr 1fr 1fr 1fr"><span>Symbol</span><span>Side</span><span style="text-align:right">Notional</span><span style="text-align:right">Book share</span></div>
+            <div class="tr" style="grid-template-columns:1fr 1fr 1fr 1fr"><span>AMZN</span><span class="neg">SELL</span><span class="num" style="text-align:right">1,203,540</span><span class="num neg" style="text-align:right">-10.2 bp</span></div>
+            <div class="tr" style="grid-template-columns:1fr 1fr 1fr 1fr;border-bottom:0"><span>MA</span><span class="pos">BUY</span><span class="num" style="text-align:right">1,664,817</span><span class="num pos" style="text-align:right">+14.1 bp</span></div>
+          </div>
+        </div>
+        <div class="sh-f"><span class="mfg">Preview uses the first rows of the book</span><span class="sp"></span><button class="b b-g">Cancel</button><button class="b b-p">Add column</button></div>
+      </div>
+    </div></div>
+    <div class="scroll" style="margin-top:14px"><div class="app" style="min-width:640px;max-width:760px;padding:14px 14px 92px">
+      <div class="hint" style="margin-bottom:6px">A rule condition with a mistake</div>
+      <div class="cm"><div class="cm-gut"><span>1</span></div><div class="cm-code"><div class="ln"><span class="t-c lint">[Notionl]</span> <span class="t-o">&gt;=</span> <span class="t-n">2</span> <span class="t-o">*</span> <span class="t-f">AVERAGE</span><span class="t-o">(</span><span class="t-c">[Notional]</span><span class="t-o">)</span> <span class="t-k">AND</span> <span class="t-c">[Side]</span> <span class="t-o">=</span> <span class="t-s">"SELL"</span></div></div>
+        <div class="cm-tip" style="left:40px;top:34px"><b>Unknown column [Notionl]</b><div class="mfg">Did you mean [Notional]?</div><div style="margin-top:6px;display:flex;gap:6px"><button class="b b-s b-sm">Change to [Notional]</button><button class="b b-g b-sm">Show columns</button></div></div>
+      </div>
+    </div></div>
+    <div class="built">Built from <span>Dialog</span><span>Input</span><span>Select</span><span>Card</span><span>Button</span><span class="own">ExpressionEditor (CodeMirror 6)</span><span class="own">FieldRow</span></div>
+  </div>
+
+  <div class="shot">
+    <h3>Rules: conditional styles for cells, rows and headers, with a live match count</h3>
+    <p>Builder and expression are two views of one rule; anything built by clicking shows as an expression, and simple expressions open back in the builder. Try the Builder and Expression switch.</p>
+    <div class="scroll"><div class="app fw">
+      <div class="studio">
+        <nav class="snav" data-active="rules"></nav>
+        <div style="display:grid;grid-template-columns:minmax(0,1fr) 400px">
+          <div style="border-right:1px solid var(--k-line)">
+            <div class="bar" style="background:transparent"><b>Rules</b><span class="mfg">checked top to bottom</span><span class="sp"></span><button class="b b-o b-sm"><svg class="i sm"><use href="#i-plus"/></svg>New rule</button></div>
+            <div class="tr hd" style="grid-template-columns:16px 30px minmax(0,1fr) 64px 70px"><span></span><span></span><span>Name</span><span>Applies to</span><span style="text-align:right">Matches</span></div>
+            <div class="tr sel" style="grid-template-columns:16px 30px minmax(0,1fr) 64px 70px"><svg class="i mfg"><use href="#i-grip"/></svg><span class="sw on"></span><span>Large sells</span><span><span class="bd">Row</span></span><span class="num" style="text-align:right">214</span></div>
+            <div class="tr" style="grid-template-columns:16px 30px minmax(0,1fr) 64px 70px"><svg class="i mfg"><use href="#i-grip"/></svg><span class="sw on"></span><span>Price up or down</span><span><span class="bd">Price</span></span><span class="num" style="text-align:right">live</span></div>
+            <div class="tr" style="grid-template-columns:16px 30px minmax(0,1fr) 64px 70px"><svg class="i mfg"><use href="#i-grip"/></svg><span class="sw on"></span><span>Book over limit</span><span><span class="bd">Header</span></span><span class="num" style="text-align:right">no</span></div>
+            <div class="tr" style="grid-template-columns:16px 30px minmax(0,1fr) 64px 70px"><svg class="i mfg"><use href="#i-grip"/></svg><span class="sw"></span><span class="mfg">Stale orders</span><span><span class="bd">Row</span></span><span class="num mfg" style="text-align:right">off</span></div>
+            <div style="padding:12px"><div class="hint" style="margin-bottom:6px">The grid, with the rule being edited applied</div><table class="g" data-cols="order,symbol,side,notional" data-hit="1" data-rows="6"></table></div>
+          </div>
+          <div class="sheet">
+            <div class="sh-h"><div><div class="t">Large sells</div><div class="d">Row rule, first in order</div></div></div>
+            <div class="sh-b">
+              <div class="sec"><div class="sec-h"><span class="cv"></span>Applies to</div><div class="sec-b">
+                <div class="row"><span class="lb">Target</span><span class="ct"><span class="tg"><button>Cells</button><button class="on">Whole row</button><button>Header</button></span></span></div></div></div>
+              <div class="sec"><div class="sec-h"><span class="cv"></span>When</div><div class="sec-b">
+                <div class="row"><span class="lb">Edit as</span><span class="ct"><span class="tg" data-ui="rmode"><button data-v="builder" class="on">Builder</button><button data-v="expr">Expression</button></span></span></div>
+                <div data-show="rmode:builder" style="display:grid;gap:6px">
+                  <div class="row"><span class="lb">Where</span><span class="ct"><span class="in sel w120">Notional</span><span class="in sel w80">at least</span><span class="in mono" style="flex:1">1,000,000</span></span></div>
+                  <div class="row"><span class="lb">and</span><span class="ct"><span class="in sel w120">Side</span><span class="in sel w80">is</span><span class="bd bd-s">SELL</span></span></div>
+                  <div class="row"><span class="lb"></span><span class="ct"><button class="b b-g b-sm"><svg class="i sm"><use href="#i-plus"/></svg>Condition</button><button class="b b-g b-sm"><svg class="i sm"><use href="#i-plus"/></svg>Group</button></span></div>
+                </div>
+                <div data-show="rmode:expr" hidden>
+                  <div class="cm"><div class="cm-gut"><span>1</span></div><div class="cm-code"><div class="ln"><span class="t-c">[Notional]</span> <span class="t-o">&gt;=</span> <span class="t-n">1000000</span> <span class="t-k">AND</span> <span class="t-c">[Side]</span> <span class="t-o">=</span> <span class="t-s">"SELL"</span></div></div></div>
+                </div>
+                <div class="cm-st"><span class="ok">● Matches 214 of 2,000 rows</span><span class="mono" style="margin-left:auto">0.4 ms</span></div>
+              </div></div>
+              <div class="sec"><div class="sec-h"><span class="cv"></span>Style<span class="cnt">1</span></div><div class="sec-b">
+                <div class="row chg"><span class="lb">Preset</span><span class="ct"><span class="tg"><button class="on">Negative tint</button><button>Warning</button><button>Bold accent</button></span></span></div>
+                <div class="row"><span class="lb">Custom</span><span class="ct"><button class="b b-g b-sm">Open style fields…</button></span></div>
+                <div class="row"><span class="lb">Then</span><span class="ct"><span class="sw"></span><span class="hint">Stop checking later rules</span></span></div>
+              </div></div>
+            </div>
+            <div class="sh-f"><button class="b b-g">Delete</button><span class="sp"></span><button class="b b-g">Cancel</button><button class="b b-p">Save rule</button></div>
+          </div>
+        </div>
+      </div>
+    </div></div>
+    <div class="built">Built from <span>Table</span><span>Switch</span><span>Sheet</span><span>Accordion</span><span>ToggleGroup</span><span>Select</span><span class="own">StudioShell</span><span class="own">OrderedList</span><span class="own">ConditionBuilder</span><span class="own">ExpressionEditor</span><span class="own">StyleFields</span></div>
+  </div>
+
+  <div class="shot">
+    <h3>Columns and groups: select, group and style without losing column state</h3>
+    <p>Select columns and press Group, or drag one column onto another. Groups take the same style fields as headers, can collapse, and can hide some children when closed.</p>
+    <div class="scroll"><div class="app fw">
+      <div class="studio">
+        <nav class="snav" data-active="cols"></nav>
+        <div style="display:grid;grid-template-columns:minmax(0,1fr) 360px">
+          <div style="border-right:1px solid var(--k-line)">
+            <div class="bar" style="background:transparent"><span class="in" style="width:200px"><svg class="i mfg"><use href="#i-search"/></svg><span class="ph">Search columns</span></span><span class="sp"></span><button class="b b-o b-sm"><svg class="i sm"><use href="#i-plus"/></svg>Calculated column</button><button class="b b-p b-sm">Group 2 selected</button></div>
+            <div class="tr hd" style="grid-template-columns:16px 16px minmax(0,1fr) 44px 80px 60px"><span></span><span></span><span>Column</span><span>Show</span><span>Pin</span><span style="text-align:right">Width</span></div>
+            <div id="coltree"></div>
+          </div>
+          <div class="sheet">
+            <div class="sh-h"><div><div class="t">Group: Trade</div><div class="d">3 columns</div></div></div>
+            <div class="sh-b">
+              <div class="sec"><div class="sec-h"><span class="cv"></span>Header<span class="cnt">3</span></div><div class="sec-b">
+                <div class="row"><span class="lb">Label</span><span class="ct"><span class="in" style="flex:1">Trade</span></span></div>
+                <div class="row chg"><span class="lb">Fill</span><span class="ct"><span class="swg"><span class="none"></span><span class="on" style="background:color-mix(in oklab,var(--k-acc) 30%,var(--k-bg))"></span><span style="background:color-mix(in oklab,var(--k-info) 28%,var(--k-bg))"></span></span></span></div>
+                <div class="row chg"><span class="lb">Text</span><span class="ct"><span class="swg"><span style="background:var(--k-fg)"></span><span class="on" style="background:var(--k-acc)"></span></span></span></div>
+                <div class="row chg"><span class="lb">Underline</span><span class="ct"><span class="tg"><button>None</button><button class="on">2px accent</button></span></span></div>
+              </div></div>
+              <div class="sec"><div class="sec-h"><span class="cv"></span>Behaviour<span class="cnt">2</span></div><div class="sec-b">
+                <div class="row chg"><span class="lb">Collapsible</span><span class="ct"><span class="sw on"></span></span></div>
+                <div class="row chg"><span class="lb">Keep together</span><span class="ct"><span class="sw on"></span><span class="hint">Children can't be dragged out</span></span></div>
+                <div class="row"><span class="lb">When closed</span><span class="ct"><span class="in sel" style="flex:1">Hide Notional</span></span></div>
+              </div></div>
+              <div class="sec-b" style="padding-top:12px"><div class="hint">Header preview</div><table class="g" data-cols="symbol,side,qty,price,notional" data-groups="Instrument:2,Trade:3" data-rows="2"></table></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div></div>
+    <div class="built">Built from <span>Table</span><span>Checkbox</span><span>Switch</span><span>Select</span><span>Sheet</span><span>Accordion</span><span class="own">StudioShell</span><span class="own">OrderedList</span><span class="own">StyleFields</span><span class="own">ColorField</span></div>
+  </div>
+
+  <div class="shot">
+    <h3>Alerts: a condition on a row or on the whole book, what happens, how often</h3>
+    <p>Row alerts check only the rows that changed in each batch; book alerts check aggregates after each batch. Switch the scope to see both.</p>
+    <div class="scroll"><div class="app fw">
+      <div class="studio">
+        <nav class="snav" data-active="alerts"></nav>
+        <div style="display:grid;grid-template-columns:minmax(0,1fr) 400px">
+          <div style="border-right:1px solid var(--k-line);display:flex;flex-direction:column">
+            <div class="bar" style="background:transparent"><b>Alert log</b><span class="bd bd-s">Today</span><span class="sp"></span><button class="b b-g b-sm">Clear</button></div>
+            <div class="tr hd" style="grid-template-columns:70px 110px minmax(0,1fr) 60px"><span>Time</span><span>Alert</span><span>Message</span><span></span></div>
+            <div class="tr" style="grid-template-columns:70px 110px minmax(0,1fr) 60px"><span class="num">14:31:07</span><span><span class="bd bd-w">Price jump</span></span><span>NVDA moved +2.4% to 132.84</span><button class="b b-g b-sm">Show</button></div>
+            <div class="tr" style="grid-template-columns:70px 110px minmax(0,1fr) 60px"><span class="num">14:02:55</span><span><span class="bd bd-n">Gross limit</span></span><span>Book gross 50.2M is over the 50M limit</span><button class="b b-g b-sm">Show</button></div>
+            <div class="tr" style="grid-template-columns:70px 110px minmax(0,1fr) 60px"><span class="num">13:47:10</span><span><span class="bd bd-w">Price jump</span></span><span>TSLA moved -2.1% to 352.56</span><button class="b b-g b-sm">Show</button></div>
+            <div style="flex:1;display:flex;align-items:flex-end;justify-content:flex-end;padding:14px">
+              <div class="toast"><span class="sev"></span><div><b>NVDA moved +2.4% to 132.84</b><div class="mfg">Price jump at 14:31:07</div><div style="display:flex;gap:4px;margin-top:6px"><button class="b b-s b-sm">Show row</button><button class="b b-g b-sm">Snooze 10 min</button></div></div></div>
+            </div>
+          </div>
+          <div class="sheet">
+            <div class="sh-h"><div><div class="t">Price jump</div><div class="d">Warning, on for everyone using this layout</div></div><div class="acts"><span class="sw on"></span></div></div>
+            <div class="sh-b">
+              <div class="sec"><div class="sec-h"><span class="cv"></span>When</div><div class="sec-b">
+                <div class="row"><span class="lb">Scope</span><span class="ct"><span class="tg" data-ui="ascope"><button data-v="row" class="on">Each row</button><button data-v="book">Whole book</button></span></span></div>
+                <div data-show="ascope:row"><div class="cm"><div class="cm-gut"><span>1</span></div><div class="cm-code"><div class="ln"><span class="t-f">ABS</span><span class="t-o">(</span><span class="t-f">PCT_CHANGE</span><span class="t-o">(</span><span class="t-c">[Price]</span><span class="t-o">))</span> <span class="t-o">&gt;=</span> <span class="t-n">2%</span></div></div></div></div>
+                <div data-show="ascope:book" hidden><div class="cm"><div class="cm-gut"><span>1</span></div><div class="cm-code"><div class="ln"><span class="t-f">SUM</span><span class="t-o">(</span><span class="t-c">[Notional]</span><span class="t-o">)</span> <span class="t-o">&gt;</span> <span class="t-n">50000000</span></div></div></div></div>
+              </div></div>
+              <div class="sec"><div class="sec-h"><span class="cv"></span>Then<span class="cnt">2</span></div><div class="sec-b">
+                <div class="row chg"><span class="lb">Flash row</span><span class="ct"><span class="sw on"></span><span class="tg"><button class="on">Warning</button><button>Critical</button></span></span></div>
+                <div class="row chg"><span class="lb">Message</span><span class="ct"><span class="sw on"></span></span></div>
+                <div class="row full"><span class="in mono"><span class="acc">{Symbol}</span>&nbsp;moved&nbsp;<span class="acc">{PCT_CHANGE([Price]):+0.0%}</span>&nbsp;to&nbsp;<span class="acc">{Price}</span></span></div>
+                <div class="row"><span class="lb">Sound</span><span class="ct"><span class="sw"></span></span></div>
+                <div class="row"><span class="lb">Desktop</span><span class="ct"><span class="sw"></span></span></div>
+                <div class="row"><span class="lb">Host app</span><span class="ct"><span class="sw"></span><span class="hint">Calls onAlert</span></span></div>
+              </div></div>
+              <div class="sec"><div class="sec-h"><span class="cv"></span>How often</div><div class="sec-b">
+                <div class="row"><span class="lb">Quiet period</span><span class="ct"><span class="in w60 mono">30 s</span><span class="hint">per row</span></span></div>
+              </div></div>
+            </div>
+            <div class="sh-f"><button class="b b-g">Test now</button><span class="sp"></span><button class="b b-p">Save alert</button></div>
+          </div>
+        </div>
+      </div>
+    </div></div>
+    <div class="built">Built from <span>Table</span><span>Badge</span><span>Sonner</span><span>Sheet</span><span>Switch</span><span>ToggleGroup</span><span class="own">StudioShell</span><span class="own">ExpressionEditor</span><span class="own">FieldRow</span></div>
+  </div>
+
+  <div class="shot">
+    <h3>Grid options: all 334 current options, found by search, edited by their type</h3>
+    <p>The catalogue is generated from AG Grid's type definitions at build time, so there is no hand-written screen per option. Options that only apply at creation say so, and rebuild the grid with its state after a confirmation.</p>
+    <div class="scroll"><div class="app fw">
+      <div class="studio">
+        <nav class="snav" data-active="opts"></nav>
+        <div>
+          <div class="bar" style="background:transparent"><span class="in" style="flex:1"><svg class="i mfg"><use href="#i-search"/></svg>row height</span><span class="tg"><button class="on">All</button><button>Changed 5</button><button>Most used</button></span></div>
+          <div id="opts"></div>
+        </div>
+      </div>
+    </div></div>
+    <div class="built">Built from <span>Input</span><span>ToggleGroup</span><span>Switch</span><span>Select</span><span>Badge</span><span>AlertDialog</span><span class="own">StudioShell</span><span class="own">SchemaField</span><span class="own">FieldRow</span></div>
+  </div>
+
+  <div class="shot">
+    <h3>The command palette finds any control; the assistant proposes a change set</h3>
+    <p>The palette indexes every inspector control for every column, every option and every layout action. When nothing fits, its last line passes the words to the assistant, which proposes changes the user picks from and applies.</p>
+    <div class="scroll"><div class="app fw">
+      <div class="body wide">
+        <div class="gridpane dim" style="min-height:540px"><table class="g" data-cols="order,symbol,side,qty,price,notional"></table>
+          <div class="menu" style="left:50%;top:40px;transform:translateX(-50%);width:430px">
+            <div class="in" style="border:0;background:transparent;height:34px;font-size:13px"><svg class="i mfg"><use href="#i-search"/></svg>bold price header<span class="kbd" style="margin-left:auto">⌘K</span></div>
+            <div class="ms"></div>
+            <div class="ml">Do it now</div>
+            <div class="mi hl"><span class="ic"><b>B</b></span>Price header: bold<span class="sc">toggle</span></div>
+            <div class="mi"><span class="ic"><b>B</b></span>Price cells: bold<span class="sc">toggle</span></div>
+            <div class="ml">Open</div>
+            <div class="mi"><span class="ic"><svg class="i"><use href="#i-sliders"/></svg></span>Customize column: Price, Header tab<span class="sc"><span class="kbd">⌘I</span></span></div>
+            <div class="mi"><span class="ic"><svg class="i"><use href="#i-gear"/></svg></span>Grid option: headerFontWeight<span class="sc">theme</span></div>
+            <div class="mi"><span class="ic"><svg class="i"><use href="#i-rule"/></svg></span>New header rule for Price…</div>
+            <div class="ms"></div>
+            <div class="mi"><span class="ic acc"><svg class="i"><use href="#i-spark"/></svg></span>Ask the assistant: “bold price header”<span class="sc"><span class="kbd">⌘J</span></span></div>
+          </div>
+        </div>
+        <div class="sheet">
+          <div class="sh-h"><div><div class="t">Assistant</div><div class="d">Orders, Trader view v7</div></div><div class="acts"><button class="b b-g b-i b-sm" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></div></div>
+          <div class="sh-b" style="padding:12px;display:grid;gap:10px;align-content:start">
+            <div style="background:var(--k-muted);border-radius:2px;padding:9px 11px;margin-left:40px">Make big sell orders stand out, show notional in millions, and add each order's share of the book.</div>
+            <div class="mfg">“Big” here means Notional at least 1M, the top 11% of the book. Here are 4 changes, already previewing in the grid.</div>
+            <div class="card">
+              <div class="card-h">4 changes<span class="bd bd-a">previewing</span></div>
+              <div class="ci"><span class="ck on"></span><div>New rule <b>Large sells</b>: rows with Notional at least 1,000,000 and Side SELL get a red tint <span class="mfg">(214 rows now)</span></div></div>
+              <div class="ci"><span class="ck on"></span><div><b>Notional</b>: millions, one decimal, header renamed to “Notional (M)”</div></div>
+              <div class="ci"><span class="ck on"></span><div>New calculated column <b>Book share</b>: <span class="mono acc">[Notional] / SUM([Notional])</span> in basis points</div></div>
+              <div class="ci"><span class="ck"></span><div><b>Symbol</b>: pinned left</div></div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="b b-p">Apply 3 changes</button><button class="b b-g">Discard</button></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="bd">Color P&amp;L by sign</span><span class="bd">Alert on price jumps</span><span class="bd">Why is this row red?</span></div>
+          </div>
+          <div class="sh-f" style="display:grid;gap:6px">
+            <span class="in" style="height:34px"><span class="ph">Ask about this grid</span><svg class="i mfg" style="margin-left:auto"><use href="#i-send"/></svg></span>
+            <span class="hint">Shares the schema, grid metadata and 50 sample rows. Account is held back by this app.</span>
+          </div>
+        </div>
+      </div>
+    </div></div>
+    <div class="built">Built from <span>Command</span><span>Dialog</span><span>Sheet</span><span>Card</span><span>Checkbox</span><span>Button</span><span>Badge</span><span class="own">SearchList</span><span class="own">ChangeList</span></div>
+  </div>
+
+  <div class="shot">
+    <h3>History, import and export share one dialog and one change list</h3>
+    <p>Every save is a version and every version a readable diff. Importing a file shows the same list of changes before anything is written, and exported files are plain JSON that anyone can import. Switch the tabs.</p>
+    <div class="scroll"><div class="app fw" style="min-height:500px">
+      <div class="body solo" style="min-height:500px"><div class="gridpane dim"><table class="g" data-cols="order,symbol,side,qty,price,notional,share"></table></div></div>
+      <div class="dlg" style="width:720px" data-tabscope>
+        <div class="sh-h"><div><div class="t">Trader view</div><div class="d">Saved in this browser. Export to share it.</div></div><div class="acts"><button class="b b-g b-i b-sm" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></div></div>
+        <div class="tl" role="tablist" data-tabs="hx" style="margin:6px 16px 0"><button role="tab" aria-selected="true" data-tab="hist">History</button><button role="tab" aria-selected="false" data-tab="imp">Import</button><button role="tab" aria-selected="false" data-tab="exp">Export</button></div>
+        <div data-panel="hist" style="display:grid;grid-template-columns:230px minmax(0,1fr);border-top:1px solid var(--k-line);margin-top:12px;min-height:290px">
+          <div style="border-right:1px solid var(--k-line);padding:6px">
+            <div class="mi hl"><span class="dot"></span><b>Unsaved draft</b><span class="sc">3 changes</span></div>
+            <div class="mi">v7 Bolder headers<span class="sc">09:12</span></div>
+            <div class="mi">v6 Large sells rule<span class="sc">yesterday</span></div>
+            <div class="mi">v5 Book share column<span class="sc">2 Dec</span></div>
+            <div class="mi">v4<span class="sc">28 Nov</span></div>
+            <div class="mi mfg">v1 copied from Desk default<span class="sc">3 Nov</span></div>
+          </div>
+          <div style="padding:12px;display:grid;gap:10px;align-content:start">
+            <div style="display:flex;align-items:center;gap:6px"><b>v7 compared with the draft</b><span style="flex:1"></span><button class="b b-o b-sm">Restore v7</button></div>
+            <div class="card">
+              <div class="ci"><span class="bd bd-a">Added</span><div>Alert <b>Price jump</b></div></div>
+              <div class="ci"><span class="bd bd-s">Changed</span><div><b>Price</b> cells: left and right border <span class="mfg">none →</span> 1px dashed accent</div></div>
+              <div class="ci"><span class="bd bd-s">Changed</span><div><b>rowHeight</b> <span class="mfg">25 →</span> 28</div></div>
+              <div class="ci"><span class="bd bd-n">Removed</span><div><b>Venue</b> column hidden</div></div>
+            </div>
+            <div class="hint">Saved versions never change. Restoring makes a new draft, so nothing is lost.</div>
+          </div>
+        </div>
+        <div data-panel="imp" hidden style="border-top:1px solid var(--k-line);margin-top:12px;padding:12px 16px;display:grid;gap:10px">
+          <div style="border:1px dashed var(--k-input);border-radius:2px;padding:12px;display:flex;align-items:center;gap:10px"><svg class="i mfg"><use href="#i-file"/></svg><div><b>scalping.gridlayout.json</b><div class="mfg">2 layouts for Orders, schema 1, checked with no problems</div></div><button class="b b-g b-sm" style="margin-left:auto">Choose another file</button></div>
+          <div class="card">
+            <div class="ci"><span class="ck on"></span><div style="flex:1"><b>Scalping view</b> <span class="mfg">new: 12 columns styled, 3 rules</span></div></div>
+            <div class="ci"><span class="ck on"></span><div style="flex:1"><b>Risk check</b> <span class="bd bd-w">name in use</span><div style="display:flex;gap:14px;margin-top:6px;flex-wrap:wrap"><span style="display:flex;gap:6px;align-items:center"><span class="rd on"></span>Import as “Risk check (2)”</span><span style="display:flex;gap:6px;align-items:center"><span class="rd"></span>Save as a new version of mine</span></div></div></div>
+          </div>
+          <div style="display:flex;gap:6px;justify-content:flex-end"><button class="b b-g">Cancel</button><button class="b b-p">Import 2 layouts</button></div>
+        </div>
+        <div data-panel="exp" hidden style="border-top:1px solid var(--k-line);margin-top:12px;padding:12px 16px;display:grid;gap:8px">
+          <div class="row"><span class="lb">Layouts</span><span class="ct"><span class="ck on"></span>Trader view<span class="ck"></span>Risk check<span class="ck"></span>Compact numbers</span></div>
+          <div class="row"><span class="lb">History</span><span class="ct"><span class="sw"></span><span class="hint">Latest version only</span></span></div>
+          <div class="row"><span class="lb">As</span><span class="ct"><span class="tg"><button class="on">File</button><button>Copy to clipboard</button></span></span></div>
+          <div style="display:flex;gap:6px;justify-content:flex-end"><button class="b b-p"><svg class="i"><use href="#i-down"/></svg>Download trader-view.gridlayout.json</button></div>
+        </div>
+      </div>
+    </div></div>
+    <div class="built">Built from <span>Dialog</span><span>Tabs</span><span>Card</span><span>Checkbox</span><span>RadioGroup</span><span>Badge</span><span class="own">ChangeList</span><span class="own">SearchList</span></div>
+  </div>
+
+  <div class="shot">
+    <h3>In VS Code, Copilot or Claude edits seed.json and drives a dev grid</h3>
+    <p>The extension registers the Grid Studio MCP server, so Copilot's agent mode finds it with no setup; Claude Code and Claude Desktop add the same server with one command. The extension also checks <code>seed.json</code> and exported layouts against the schema as you type.</p>
+    <div class="scroll"><div class="app vsc" style="min-width:1080px">
+      <div class="vs-top">seed.json — lucknow</div>
+      <div class="vs-main">
+        <div class="vs-act"><svg class="i"><use href="#i-file"/></svg><svg class="i"><use href="#i-search"/></svg><svg class="i" style="color:#fff"><use href="#i-cols"/></svg></div>
+        <div class="vs-exp">
+          <div style="font-size:11px;padding:4px 12px 8px">EXPLORER</div>
+          <div>▾ apps/blotter</div><div>&nbsp;&nbsp;▾ public</div><div class="on">&nbsp;&nbsp;&nbsp;&nbsp;seed.json</div><div>&nbsp;&nbsp;&nbsp;&nbsp;grid-studio.schema.json</div><div>&nbsp;&nbsp;▾ layouts</div><div>&nbsp;&nbsp;&nbsp;&nbsp;scalping.gridlayout.json</div><div>&nbsp;&nbsp;▸ src</div>
+          <div style="font-size:11px;padding:14px 12px 6px">GRID STUDIO</div>
+          <div>● orders-blotter <span style="color:#89d185">dev</span></div><div>&nbsp;&nbsp;localhost:5173</div>
+        </div>
+        <div class="vs-ed"><div class="ln"><i>1</i>{</div><div class="ln"><i>2</i>  <span class="j-k">"$schema"</span>: <span class="j-s">"./grid-studio.schema.json"</span>,</div><div class="ln"><i>3</i>  <span class="j-k">"seedVersion"</span>: <span class="j-n">4</span>,</div><div class="ln"><i>4</i>  <span class="j-k">"grids"</span>: {</div><div class="ln"><i>5</i>    <span class="j-k">"orders-blotter"</span>: {</div><div class="ln"><i>6</i>      <span class="j-k">"defaultLayout"</span>: <span class="j-s">"desk-default"</span>,</div><div class="ln"><i>7</i>      <span class="j-k">"layouts"</span>: [</div><div class="ln"><i>8</i>        { <span class="j-k">"id"</span>: <span class="j-s">"risk"</span>, <span class="j-k">"name"</span>: <span class="j-s">"Risk"</span>, <span class="j-k">"scope"</span>: <span class="j-s">"global"</span>,</div><div class="ln"><i>9</i>          <span class="j-k">"rules"</span>: [{ <span class="j-k">"target"</span>: { <span class="j-k">"kind"</span>: <span class="j-s squig">"colum"</span> },</div><div class="ln"><i>10</i>            <span class="j-k">"when"</span>: <span class="j-s">"[Notional] &gt;= 1000000 AND [Side] = \"SELL\""</span>,</div><div class="ln"><i>11</i>            <span class="j-k">"style"</span>: { <span class="j-k">"preset"</span>: <span class="j-s">"negative-tint"</span> } }],</div><div class="ln"><i>12</i>          <span class="j-k">"columns"</span>: { <span class="j-k">"notional"</span>: { <span class="j-k">"format"</span>: { <span class="j-k">"scale"</span>: <span class="j-s">"M"</span> } } },</div><div class="ln"><i>13</i>          <span class="j-k">"state"</span>: { <span class="j-k">"columnPinning"</span>: { <span class="j-k">"leftColIds"</span>: [<span class="j-s">"symbol"</span>] } } }</div><div class="ln"><i>14</i>      ]</div><div class="ln"><i>15</i>    }</div><div class="ln"><i>16</i>  }</div><div class="ln"><i>17</i>}</div>
+          <div class="hover">Value is not accepted. Valid values: <b>"cell"</b>, <b>"row"</b>, <b>"header"</b>.<div style="color:#8b8b8b;margin-top:4px">grid-studio.schema.json (Grid Studio)</div></div>
+        </div>
+        <div class="vs-chat">
+          <div class="h">Chat <span class="bd" style="border-color:#3c3c3c;color:#8b8b8b">Agent</span><span style="margin-left:auto;color:#8b8b8b;font-weight:400">Copilot or Claude</span></div>
+          <div class="m">
+            <div style="background:#2b2b2b;border-radius:2px;padding:8px 10px">Add a global Risk layout for orders-blotter: pin Symbol, notional in millions, red rows for sells over 1M. Then show it on my running grid.</div>
+            <div class="tool">Ran <b>grid-studio: get_layout</b> desk-default</div>
+            <div class="tool">Ran <b>grid-studio: apply_ops</b> on seed.json, dry run: 3 changes, 1 problem</div>
+            <div>The rule target should be <span class="mono">"row"</span>, not <span class="mono">"colum"</span>. I've fixed it and checked the file again.</div>
+            <div class="tool">Run <b>grid-studio: apply_live_ops</b> on orders-blotter (dev, localhost:5173)?<div style="display:flex;gap:6px;margin-top:6px"><span class="vb">Continue</span><span class="vb s">Cancel</span></div></div>
+            <div style="color:#8b8b8b;font-size:11px">The grid shows the change as a draft with Apply and Reject.</div>
+          </div>
+        </div>
+      </div>
+      <div class="vs-status"><span>⎇ main</span><span>Grid Studio: connected to orders-blotter (dev)</span><span style="margin-left:auto">seed.json: 1 problem</span></div>
+    </div></div>
+    <div class="built">Built from <span>VS Code's own UI</span><span class="own">grid-mcp server</span><span class="own">JSON Schema from grid-config</span></div>
+  </div>
+</section>
+
+<section id="kit">
+  <h2>About ten shared components build every screen</h2>
+  <div>
+    <div>
+      <p>The studio uses shadcn components only, added to the studio package with the shadcn CLI and themed by the existing design system: Sheet, Dialog, AlertDialog, Tabs, Accordion, Button, ToggleGroup, Select, Input, Switch, Checkbox, RadioGroup, Popover, Command, DropdownMenu, ContextMenu, Badge, Card, Table, ScrollArea, Tooltip and Sonner. The one exception is CodeMirror 6, for expressions.</p>
+      <p>On top of those sit eleven composites, each written once and reused across screens. No form library, drag-and-drop library or state library is added: reordering uses native drag events plus Alt+arrow keys, and panel state is the layout draft itself.</p>
+    </div>
+    <div class="scroll" style="margin-top:8px"><table class="doc mx">
+      <thead><tr><th>Composite</th><th>Inspector</th><th>Columns</th><th>Rules</th><th>Calc.</th><th>Alerts</th><th>Options</th><th>Palette</th><th>Assistant</th><th>History</th></tr></thead>
+      <tbody id="matrix"></tbody>
+    </table></div>
+  </div>
+</section>
+
+<section id="model">
+  <h2>A layout holds every customization; seed.json boots grids and global layouts</h2>
+  <div class="cols l">
+    <div>
+      <p>A layout is plain JSON with a schema version. It stores intent, never compiled functions or CSS, so it stays readable, diffable, safe to share and easy for an assistant to write. Colors are design tokens or any CSS color, so layouts follow light and dark mode.</p>
+      <h3>Storage in IndexedDB</h3>
+      <ul class="tight">
+        <li>One database per app with four stores: <b>layouts</b> (id, grid, name, scope, origin, default), <b>versions</b> (immutable, numbered), <b>drafts</b> (unsaved changes, so a reload loses nothing) and <b>meta</b> (the seed version applied).</li>
+        <li><b>Export</b> writes a <code>.gridlayout.json</code> file or copies it; <b>import</b> validates against the schema, runs migrations, shows the change list, and offers a copy when a name is taken.</li>
+        <li><b>Sharing</b>: anyone can export their layouts and anyone can import them. Imported layouts appear under "Shared with me" with their origin.</li>
+      </ul>
+      <h3>Bootstrapping from seed.json</h3>
+      <ul class="tight">
+        <li><code>seed.json</code> ships with the app and can describe a whole grid: base columns, grid options, global layouts and the default layout. A grid can be created from it with nothing but a data feed.</li>
+        <li>On start, the grid loads the seed. If its <code>seedVersion</code> is newer than the one applied, global layouts are replaced in IndexedDB; personal layouts are never touched.</li>
+        <li>Global layouts are read-only for every user. They change in the repository, usually through the VS Code extension, and reach users with the next deploy.</li>
+      </ul>
+    </div>
+    <div>
+      <div class="codehead"><b>seed.json for the Orders grid</b><button class="copy" type="button" data-copy="seed">Copy</button></div>
+<pre id="seed">{
+  "$schema": "./grid-studio.schema.json",
+  "seedVersion": 4,
+  "grids": {
+    "orders-blotter": {
+      "columns": [
+        { "colId": "orderId", "field": "orderId", "type": "text" },
+        { "colId": "symbol", "field": "symbol", "type": "text" },
+        { "colId": "side", "field": "side", "type": "text" },
+        { "colId": "qty", "field": "qty", "type": "number" },
+        { "colId": "price", "field": "price", "type": "number" }
+      ],
+      "gridOptions": { "rowHeight": 28, "cellSelection": true },
+      "defaultLayout": "desk-default",
+      "layouts": [
+        {
+          "id": "desk-default", "name": "Desk default", "scope": "global",
+          "calculated": [
+            { "colId": "notional", "header": "Notional",
+              "formula": "[Qty] * [Price]",
+              "format": { "style": "number", "decimals": 0 } },
+            { "colId": "share", "header": "Book share", "after": "notional",
+              "formula": "IF([Side] = \"SELL\", -1, 1) * [Notional] / SUM([Notional])",
+              "format": { "style": "bps", "decimals": 1, "signColors": true } }
+          ],
+          "columns": {
+            "price": {
+              "header": { "text": { "weight": 700, "case": "upper" },
+                          "icon": { "name": "dollar", "position": "after" } },
+              "cells": { "font": { "weight": 600 },
+                         "border": { "left": { "width": 1, "style": "dashed",
+                                               "color": "token:primary" } } },
+              "editing": { "editable": "[Status] IN (\"NEW\", \"PARTIAL\")",
+                           "checks": [{ "when": "[Price] &lt;= 0", "action": "block",
+                                        "message": "Price must be above zero" }] }
+            }
+          },
+          "groups": [{ "id": "trade", "label": "Trade",
+                       "children": ["qty", "price", "notional"],
+                       "collapsible": true, "style": { "fill": "token:accent-tint" } }],
+          "rules": [{ "id": "large-sells", "target": { "kind": "row" },
+                      "when": "[Notional] >= 1000000 AND [Side] = \"SELL\"",
+                      "style": { "preset": "negative-tint" } }],
+          "alerts": [{ "id": "gross-limit", "scope": "book",
+                       "when": "SUM([Notional]) > 50000000",
+                       "actions": [{ "type": "toast", "severity": "critical",
+                         "message": "Book gross {SUM([Notional])} is over the 50M limit" }] }],
+          "state": { "columnPinning": { "leftColIds": ["orderId"] } }
+        }
+      ]
+    }
+  }
+}</pre>
+    </div>
+  </div>
+</section>
+
+<section id="expressions">
+  <h2>One Excel-like language for styling, alerts, calculated columns and editing</h2>
+  <div class="cols">
+    <div>
+      <p>Traders already write spreadsheet formulas, so every condition and computed value uses one small Excel-like language. It is parsed once, type-checked against the grid's columns and compiled to a plain JavaScript closure. There is no <code>eval</code>, so expressions are safe to accept from imported layouts, MCP clients and the assistant.</p>
+      <ul class="tight">
+        <li><b>References.</b> <code>[Price]</code> is this row's value. Inside an aggregate, <code>[Notional]</code> means the whole column, and <code>[@Symbol]</code> always means this row, as in Excel tables. Renaming a column updates every reference.</li>
+        <li><b>Operators.</b> <code>+ - * / ^ &amp;</code>, comparisons, <code>AND OR NOT</code> both as words and as functions, <code>IN (…)</code>, <code>BETWEEN</code>, <code>LIKE</code>, and literals like <code>2%</code>, <code>5s</code> and <code>"text"</code>.</li>
+        <li><b>Whole-book aggregates.</b> <code>SUM([Notional])</code> covers every row in the book; <code>SUM([Notional], VISIBLE)</code> covers rows that pass the filters. <code>SUMIF([Symbol], [@Symbol], [Notional])</code> gives each row its symbol's total.</li>
+        <li><b>Used in</b> cell, row and header rules, row and book alerts, calculated columns, editable conditions and checks, message templates, and expression-valued options such as row height.</li>
+      </ul>
+      <h3>The editor</h3>
+      <p>One <code>ExpressionEditor</code> component wraps CodeMirror 6 and loads only when the studio opens. A Lezer grammar of about 150 lines gives highlighting, and the same parse tree feeds the runtime compiler, so the editor and the engine never disagree. Completion offers columns, functions and the known values of text columns; lint shows type errors with quick fixes; the status line shows the result type and a live result.</p>
+    </div>
+    <div>
+      <div class="scroll"><table class="doc">
+        <thead><tr><th>Family</th><th>Functions</th></tr></thead>
+        <tbody>
+          <tr><td>Logic</td><td><code>IF IFS SWITCH AND OR NOT IFERROR ISBLANK</code></td></tr>
+          <tr><td>Math</td><td><code>ABS ROUND FLOOR CEILING MIN MAX MOD SQRT POWER</code></td></tr>
+          <tr><td>Text</td><td><code>LEN LEFT RIGHT MID UPPER LOWER TRIM CONCAT TEXT FIND CONTAINS</code></td></tr>
+          <tr><td>Date and time</td><td><code>NOW TODAY DATE YEAR MONTH DAY HOUR DATEDIFF AGE</code></td></tr>
+          <tr><td>Change</td><td><code>PREV CHANGE PCT_CHANGE UPDATED_WITHIN</code></td></tr>
+          <tr><td>Book aggregates</td><td><code>SUM AVERAGE COUNT COUNTA MIN MAX MEDIAN STDEV PERCENTILE RANK</code></td></tr>
+          <tr><td>Conditional aggregates</td><td><code>SUMIF SUMIFS COUNTIF COUNTIFS AVERAGEIF MAXIFS MINIFS</code></td></tr>
+          <tr><td>Row</td><td><code>IS_SELECTED IS_EDITED ROW_INDEX</code></td></tr>
+        </tbody>
+      </table></div>
+      <h3>Aggregates stay cheap on a live book</h3>
+      <ul class="tight">
+        <li><code>SUM</code>, <code>COUNT</code>, <code>AVERAGE</code> and the <code>…IF</code> family update by deltas from each transaction, so their cost follows the changed rows, not the book size.</li>
+        <li><code>MIN</code> and <code>MAX</code> update by delta unless the current extreme leaves; <code>MEDIAN</code>, <code>PERCENTILE</code> and <code>RANK</code> recompute at most four times a second.</li>
+        <li>When an aggregate's value changes, only the columns and rules that use it refresh, and AG Grid redraws only rendered rows.</li>
+        <li>Calculated columns become value getters ordered by their dependencies; a cycle is an error in the editor, never at runtime.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="ops">
+  <h2>About 50 operations are the only way anything changes</h2>
+  <p>An operation is a small typed object, for example <code>{"op":"cells.setBorder","columns":["price"],"sides":["left","right"],"border":{"width":1,"style":"dashed","color":"token:primary"}}</code>. Each one is declared with <code>defineOp</code>: a zod schema (also exported as JSON Schema for MCP and the assistant), a pure apply, an inverse for undo, and an <code>explain()</code> that produces the sentence shown in footers, history, imports and change sets.</p>
+  <div class="scroll"><table class="doc stack">
+    <thead><tr><th>Area</th><th>Operations</th><th>Reaches the grid through</th></tr></thead>
+    <tbody>
+      <tr><td data-l="Area">Columns</td><td data-l="Operations"><code>column.show hide move pin resize setLabel setTooltip setProperty</code></td><td data-l="Reaches">applyColumnState, or one column def patch</td></tr>
+      <tr><td data-l="Area">Calculated</td><td data-l="Operations"><code>calc.add update remove</code></td><td data-l="Reaches">column defs with value getters</td></tr>
+      <tr><td data-l="Area">Header</td><td data-l="Operations"><code>header.setText setFill setBorder setParts setIcon setAlign setWrap</code></td><td data-l="Reaches">scoped stylesheet; header template for parts and icon</td></tr>
+      <tr><td data-l="Area">Cells</td><td data-l="Operations"><code>cells.setFont setColor setFill setBorder setAlign setPadding setParts</code></td><td data-l="Reaches">scoped stylesheet; parts patch the renderer params</td></tr>
+      <tr><td data-l="Area">Format</td><td data-l="Operations"><code>format.set applyTemplate auto copy</code></td><td data-l="Reaches">value formatter, one column refreshed</td></tr>
+      <tr><td data-l="Area">Groups</td><td data-l="Operations"><code>group.create rename style setChildren setCollapsible remove</code></td><td data-l="Reaches">column defs, state kept</td></tr>
+      <tr><td data-l="Area">Rules, alerts</td><td data-l="Operations"><code>rule.add update remove reorder toggle</code>, and the same five for <code>alert</code></td><td data-l="Reaches">compiled rule set; alert engine</td></tr>
+      <tr><td data-l="Area">Editing</td><td data-l="Operations"><code>editing.setEditable setEditor addCheck removeCheck</code></td><td data-l="Reaches">column def patch</td></tr>
+      <tr><td data-l="Area">Grid</td><td data-l="Operations"><code>grid.setOption resetOption theme.setParam</code></td><td data-l="Reaches">setGridOption, or a rebuild with state</td></tr>
+      <tr><td data-l="Area">Layouts</td><td data-l="Operations"><code>layout.save saveAs load restore setDefault import export discard</code></td><td data-l="Reaches">IndexedDB, then a full compile</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note" style="margin-top:10px">A batch is one undo step, one compile and one set of grid calls. The format toolbar's existing store becomes a thin view over these operations, so nothing built so far is thrown away.</p>
+</section>
+
+<section id="runtime">
+  <h2>Speed comes from doing the least work for each kind of change</h2>
+  <div class="cols">
+    <div class="scroll"><table class="doc stack">
+      <thead><tr><th>Change</th><th>How it reaches the grid</th><th>Cells redrawn</th></tr></thead>
+      <tbody>
+        <tr><td data-l="Change">Header or cell look</td><td data-l="How">Rewrite one scoped stylesheet</td><td data-l="Redrawn">none</td></tr>
+        <tr><td data-l="Change">Order, width, pin, hide, sort</td><td data-l="How"><code>applyColumnState</code></td><td data-l="Redrawn">as AG Grid needs</td></tr>
+        <tr><td data-l="Change">Format, parts, editing</td><td data-l="How">Patch that column's def</td><td data-l="Redrawn">one column</td></tr>
+        <tr><td data-l="Change">Calculated column</td><td data-l="How">Add or patch a value getter</td><td data-l="Redrawn">that column</td></tr>
+        <tr><td data-l="Change">Cell rule</td><td data-l="How">Class rules on the touched columns</td><td data-l="Redrawn">those columns</td></tr>
+        <tr><td data-l="Change">Row rule</td><td data-l="How">One row-class dispatcher over the compiled list</td><td data-l="Redrawn">row classes only</td></tr>
+        <tr><td data-l="Change">An aggregate's value moves</td><td data-l="How">Refresh its dependents only</td><td data-l="Redrawn">rendered rows of those columns</td></tr>
+        <tr><td data-l="Change">Creation-only option</td><td data-l="How"><code>getState()</code>, rebuild, <code>initialState</code></td><td data-l="Redrawn">all, once, after confirming</td></tr>
+      </tbody>
+    </table></div>
+    <div>
+      <h3 style="margin-top:0">Budgets CI holds every phase to</h3>
+      <ul class="tight">
+        <li>Live data updates: zero React renders, as today.</li>
+        <li>Load a layout with 60 columns and 20 rules: under 50 ms.</li>
+        <li>Scroll 50,000 rows with 20 rules and 5 calculated columns: 60 fps on a mid-range laptop.</li>
+        <li>Aggregates and alerts together: at most 2 ms per batch of updates; overflow waits for the next frame.</li>
+        <li>Bundle: the grid package grows by about 18 KB gzipped for the layout runtime and expression engine. The studio, CodeMirror, the options catalogue and the assistant load only when opened.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="mcp">
+  <h2>The MCP server ships in a VS Code extension and never reaches production</h2>
+  <div class="cols">
+    <div>
+      <ul class="tight">
+        <li><b>One server, two kinds of host.</b> The <code>grid-studio.vsix</code> extension registers the server through VS Code's MCP server definition API, so Copilot's agent mode lists it with no setup. The same server runs over stdio for Claude Code (<code>claude mcp add grid-studio -- npx @widgetstools/grid-mcp</code>) and Claude Desktop.</li>
+        <li><b>Design time.</b> Tools read and edit <code>seed.json</code> and <code>.gridlayout.json</code> files in the workspace. Every edit is a set of operations, validated and offered as a dry run first.</li>
+        <li><b>Runtime.</b> A dev grid connects to the extension over a localhost WebSocket. Changes arrive in the grid as a draft with Apply and Reject.</li>
+        <li><b>What else the extension adds.</b> Schema checking for seed and layout files, a status-bar item for the connected grid, and an "Open in grid" command.</li>
+      </ul>
+    </div>
+    <div>
+      <h3 style="margin-top:0">Non-production by construction</h3>
+      <ul class="tight">
+        <li>The grid's bridge client exists only in development builds: it sits behind <code>import.meta.env.DEV</code> and is removed from production bundles. A CI check fails the build if it appears there.</li>
+        <li>The bridge listens on localhost only and accepts origins from an allowlist in the workspace settings.</li>
+        <li>Expressions are the only logic the tools accept, never code.</li>
+      </ul>
+      <div class="scroll"><table class="doc stack">
+        <thead><tr><th>Tool</th><th>What it does</th></tr></thead>
+        <tbody>
+          <tr><td data-l="Tool"><code>list_grids</code>, <code>get_layout</code></td><td data-l="Does">Read grids and layouts from seed files or a live grid</td></tr>
+          <tr><td data-l="Tool"><code>apply_ops</code></td><td data-l="Does">Edit a seed or layout file; <code>dryRun</code> returns the change list and problems</td></tr>
+          <tr><td data-l="Tool"><code>apply_live_ops</code></td><td data-l="Does">Send operations to a connected dev grid as a draft</td></tr>
+          <tr><td data-l="Tool"><code>check_expression</code></td><td data-l="Does">Parse and type-check; on a live grid, count matches or evaluate</td></tr>
+          <tr><td data-l="Tool"><code>search_options</code>, <code>describe_option</code></td><td data-l="Does">Search the options catalogue</td></tr>
+          <tr><td data-l="Tool"><code>get_grid_context</code></td><td data-l="Does">Schema, metadata and sample rows of a live grid</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+</section>
+
+<section id="assistant">
+  <h2>The end-user assistant proposes, the user applies</h2>
+  <div class="cols">
+    <ul class="tight">
+      <li><b>Where it runs</b>: a small endpoint the host app mounts, so the API key never reaches the browser. It calls Claude (<code>claude-sonnet-5-5</code> by default, <code>claude-opus-5-5</code> for long multi-step requests) with streaming.</li>
+      <li><b>What it sees</b>: the schema (columns, types, formats), grid metadata (row count, per-column statistics, the active layout, its rules and calculated columns) and sample rows, 50 by default. Each app can hold back columns, as the mockup does with Account.</li>
+      <li><b>Tools</b>: the same definitions as the MCP server, minus file access, plus <code>propose_changes</code>, which returns operations to the browser instead of applying them.</li>
+    </ul>
+    <ul class="tight">
+      <li><b>Guardrails</b>: proposals are validated before the user sees them; invalid ones go back to the model with the error. Deleting layouts or clearing rules always asks again.</li>
+      <li><b>Explains</b>: "Why is this row red?" answers from the rules that matched that row.</li>
+      <li><b>Measured</b>: an evaluation set of about 150 real requests with expected operations runs in CI; a release needs 90% right on the first proposal.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="packages">
+  <h2>Five packages, held to about 14,000 lines in total</h2>
+  <p>The code stays small by design, not by trimming later. Four choices carry most of the saving: panels built from the schema wherever a plain control will do, a grid options screen generated entirely from data, operations declared in about a dozen lines each with <code>defineOp</code>, and MCP and assistant tools generated from the same schemas. A CI step counts lines per package and fails above the cap; tests and generated files are not counted.</p>
+  <div class="scroll"><table class="doc stack">
+    <thead><tr><th>Package</th><th>Contents</th><th>Runs in</th><th class="n">Line cap</th></tr></thead>
+    <tbody>
+      <tr><td data-l="Package"><code>@widgetstools/grid-config</code></td><td data-l="Contents">Layout and seed schema, operations, expression grammar, checker and compiler, aggregate engine, compiler to grid calls, diff, migrations. No React, no DOM.</td><td data-l="Runs in">browser and Node</td><td data-l="Line cap" class="n">5,500</td></tr>
+      <tr><td data-l="Package"><code>@widgetstools/datagrid</code> additions</td><td data-l="Contents">Layout controller with draft and undo, IndexedDB store, seed loader, layout menu, composed cell renderer, header template, alert engine, dev bridge client.</td><td data-l="Runs in">browser</td><td data-l="Line cap" class="n">2,200</td></tr>
+      <tr><td data-l="Package"><code>@widgetstools/datagrid-studio</code></td><td data-l="Contents">The eleven composites, inspector, Studio sections, ExpressionEditor, palette, assistant panel, history dialog. Loaded on first open.</td><td data-l="Runs in">browser</td><td data-l="Line cap" class="n">4,600</td></tr>
+      <tr><td data-l="Package"><code>@widgetstools/grid-mcp</code></td><td data-l="Contents">MCP server, file and bridge targets, VS Code extension shell.</td><td data-l="Runs in">Node, VS Code</td><td data-l="Line cap" class="n">1,200</td></tr>
+      <tr><td data-l="Package"><code>@widgetstools/grid-assistant</code></td><td data-l="Contents">Endpoint, context builder, tool loop, validation and retry.</td><td data-l="Runs in">Node</td><td data-l="Line cap" class="n">600</td></tr>
+    </tbody>
+    <tfoot><tr><td colspan="3">Total, excluding tests and the generated options catalogue</td><td class="n">14,100</td></tr></tfoot>
+  </table></div>
+</section>
+
+<section id="roadmap">
+  <h2>Ten phases over about 21 weeks, each one shippable</h2>
+  <p>Estimates are for one engineer working with Claude. The MCP and assistant phases can run in parallel once the expression language lands, which brings the calendar to about 16 weeks with two people.</p>
+  <div class="gantt"><div></div><div class="weeks"><span>week 0</span><span>5</span><span>10</span><span>15</span><span>20</span></div></div>
+  <div class="gantt" id="gantt" style="margin-top:6px" role="img" aria-label="Ten phases from week 0 to week 21; the table below lists each phase."></div>
+  <div class="scroll" style="margin-top:18px"><table class="doc stack">
+    <thead><tr><th>Phase</th><th>Ships</th><th>Done when</th></tr></thead>
+    <tbody id="phases"></tbody>
+  </table></div>
+</section>
+
+<section id="questions">
+  <h2>The last four questions are settled</h2>
+  <div class="cols">
+    <ul class="tight">
+      <li><b>Sharing without a server.</b> Files and the clipboard are enough for now. The store stays an adapter, so a server store can come later without changing anything else.</li>
+      <li><b>Who edits global layouts.</b> Developers, through the repository's <code>seed.json</code> and a pull request, usually with the VS Code extension.</li>
+    </ul>
+    <ul class="tight">
+      <li><b>Where the assistant endpoint runs.</b> A small Node service next to the web app, reusing the TypeScript tool definitions directly.</li>
+      <li><b>Default aggregate scope.</b> The whole book; <code>VISIBLE</code> narrows an aggregate to rows that pass the filters.</li>
+    </ul>
+  </div>
+  <h3>Risks and how the plan handles them</h3>
+  <ul class="tight">
+    <li><b>AG Grid upgrades change header markup.</b> Styling goes through AG's header template and theme parameters; visual snapshots catch breakage on each upgrade.</li>
+    <li><b>Aggregates or rules slow a huge book.</b> Delta updates, a 2 ms batch budget, and a cost readout per rule and per calculated column in Studio.</li>
+    <li><b>The code grows anyway.</b> The line cap in CI, the shared composites, and a rule that every new panel starts as schema-driven fields.</li>
+    <li><b>Copilot, Claude or the assistant propose wrong changes.</b> Validation, dry runs, drafts with Apply and Reject, undo, and the evaluation set.</li>
+  </ul>
+</section>
+
+</main>
+<footer class="wrap" style="padding:28px 0 48px;border-top:1px solid var(--line)"><p class="note">Grid Studio plan, revision 3. AG Grid figures (365 grid options, 95 creation-only, 31 deprecated, 334 current) are counted from <code>ag-grid-community</code> 36.2 type definitions. Line counts are estimates to be held as caps. Mockup rows, names and timings are sample data.</p></footer>
+
+<script>
+{
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const use = (id, cls = 'i') => `<svg class="${cls}"><use href="#i-${id}"/></svg>`;
+
+  /* Mini grids */
+  const ROWS = [['ORD-000014','AMZN','SELL',6500,185.16],['ORD-000015','JPM','SELL',2400,247.66],['ORD-000016','NVDA','BUY',2800,129.72],['ORD-000017','MA','BUY',3300,504.49],['ORD-000018','KO','SELL',1200,68.97],['ORD-000019','MSFT','SELL',2300,446.07],['ORD-000020','AAPL','BUY',4100,228.35],['ORD-000021','TSLA','BUY',900,352.56],['ORD-000022','GOOGL','SELL',1800,171.02],['ORD-000023','META','BUY',700,583.14],['ORD-000024','JNJ','BUY',2200,152.31],['ORD-000025','XOM','SELL',3100,117.4],['ORD-000026','V','BUY',1500,281.66],['ORD-000027','PEP','SELL',2600,171.9]];
+  const BOOK = 1.18e9, nf = new Intl.NumberFormat('en-US');
+  const notional = (r) => Math.round(r[3] * r[4]);
+  const COLS = {
+    order: { h: 'Order', v: (r) => r[0] },
+    symbol: { h: 'Symbol', v: (r) => r[1] },
+    side: { h: 'Side', v: (r) => r[2], c: (r) => (r[2] === 'SELL' ? 'neg' : 'pos') },
+    qty: { h: 'Qty', n: 1, v: (r) => nf.format(r[3]) },
+    price: { h: 'Price', n: 1, v: (r) => r[4].toFixed(2) },
+    notional: { h: 'Notional', n: 1, v: (r) => nf.format(notional(r)) },
+    share: { h: 'Book share', n: 1, calc: 1, v: (r) => { const s = (r[2] === 'SELL' ? -1 : 1) * notional(r) / BOOK * 1e4; return (s > 0 ? '+' : '') + s.toFixed(1) + ' bp'; }, c: (r) => (r[2] === 'SELL' ? 'neg' : 'pos') },
+  };
+  for (const t of $$('table.g[data-cols]')) {
+    const cols = t.dataset.cols.split(',');
+    const rows = ROWS.slice(0, +(t.dataset.rows || ROWS.length));
+    let head = '';
+    if (t.dataset.groups) head += '<tr class="gr">' + t.dataset.groups.split(',').map((g) => { const [n, s] = g.split(':'); return `<th colspan="${s}" class="${n === 'Trade' ? 'gs' : ''}">${n}</th>`; }).join('') + '</tr>';
+    head += '<tr>' + cols.map((k) => { const c = COLS[k]; const ic = t.dataset.icon === k ? '<span class="hi">$</span>' : ''; return `<th data-c="${k}" class="${c.n ? 'n' : ''}"><span class="hc"><span class="ht">${c.h}</span>${ic}</span></th>`; }).join('') + '</tr>';
+    const body = rows.map((r) => { const hit = t.dataset.hit && notional(r) >= 1e6 && r[2] === 'SELL'; return `<tr class="${hit ? 'hit' : ''}">` + cols.map((k) => { const c = COLS[k]; return `<td data-c="${k}" class="${c.n ? 'n' : ''} ${c.calc ? 'calc' : ''} ${c.c ? c.c(r) : ''}">${c.v(r)}</td>`; }).join('') + '</tr>'; }).join('');
+    t.innerHTML = `<thead>${head}</thead><tbody>${body}</tbody>`;
+  }
+
+  /* Studio nav */
+  const NAV = [['cols', 'cols', 'Columns and groups', '14'], ['calc', 'fx', 'Calculated columns', '2'], ['rules', 'rule', 'Rules', '4'], ['alerts', 'bell', 'Alerts', '2'], ['edit', 'pen', 'Editing', '3'], ['opts', 'gear', 'Grid options', '334'], ['layouts', 'layout', 'Layouts', '6']];
+  for (const n of $$('nav.snav')) {
+    n.setAttribute('aria-label', 'Grid Studio sections');
+    n.innerHTML = '<div class="ml" style="padding:4px 8px 8px">Grid Studio</div>' + NAV.map(([id, ic, label, c]) => `<div class="mi ${n.dataset.active === id ? 'hl' : ''}"><span class="ic">${use(ic)}</span>${label}<span class="sc">${c}</span></div>`).join('');
+  }
+
+  /* Column tree */
+  const TREE = [['g', 'Order'], ['c', 'Order ID', 1, 'Left', 120], ['c', 'Time', 1, '', 110], ['g', 'Instrument'], ['c', 'Account', 1, '', 130], ['c', 'Symbol', 1, '', 90, 1], ['c', 'Side', 1, '', 70, 1], ['g', 'Trade', 0, 0, 0, 0, 1], ['c', 'Qty', 1, '', 90], ['c', 'Price', 1, '', 90], ['c', 'Notional', 1, '', 110], ['c', 'Book share', 1, '', 100, 0, 0, 1], ['c', 'Status', 1, '', 100], ['c', 'Venue', 0, '', 90]];
+  $('#coltree').innerHTML = TREE.map(([k, n, vis, pin, w, sel, active, calc]) => {
+    const g = 'grid-template-columns:16px 16px minmax(0,1fr) 44px 80px 60px';
+    if (k === 'g') return `<div class="tr ${active ? 'sel' : ''}" style="${g}">${use('grip', 'i mfg')}<span></span><b class="${active ? 'acc' : ''}">${n}</b><span></span><span class="mfg">group</span><span></span></div>`;
+    return `<div class="tr" style="${g}">${use('grip', 'i mfg')}<span class="ck ${sel ? 'on' : ''}"></span><span style="padding-left:14px" class="${vis ? '' : 'mfg'}">${n}${calc ? ' <span class="bd">fx</span>' : ''}</span><span class="sw ${vis ? 'on' : ''}"></span><span class="in sel" style="height:24px">${pin || '<span class="ph">None</span>'}</span><span class="num" style="text-align:right">${w}</span></div>`;
+  }).join('');
+
+  /* Options */
+  const OPTS = [['rowHeight', 'Default row height in pixels. AG default 25.', '<span class="in w60 mono">28</span>', 1], ['getRowHeight', 'Height per row from an expression, such as taller rows for large orders.', '<span class="in mono" style="width:190px">IF([Qty] &gt; 3000, 36, 28)</span>', 1], ['headerHeight', 'Height of the column header row in pixels.', '<span class="in w60 mono">32</span>'], ['rowBuffer', 'Rows rendered outside the visible area. More scrolls smoother but uses memory.', '<span class="in w60 mono">10</span>'], ['suppressColumnVirtualisation', 'Render every column, not only the visible ones.', '<span class="bd bd-w">rebuilds grid</span><span class="sw"></span>'], ['animateRows', 'Rows slide to their new position when sorted or filtered.', '<span class="sw"></span>', 1], ['domLayout', 'How the grid sizes itself: fill its container, grow to fit rows, or print.', '<span class="in sel w120">normal</span>']];
+  $('#opts').innerHTML = OPTS.map(([name, d, ctl, chg]) => `<div class="row ${chg ? 'chg' : ''}" style="grid-template-columns:minmax(0,1fr) auto 24px;padding:8px 12px;border-bottom:1px solid var(--k-line);gap:14px"><span class="lb" style="display:block"><b class="mono" style="color:var(--k-fg)">${name}</b><span class="hint" style="display:block">${d}</span></span><span class="ct">${ctl}</span><button class="b b-g b-i b-sm" aria-label="Reset ${name}" style="${chg ? '' : 'visibility:hidden'}">${use('reset')}</button></div>`).join('');
+  for (const r of $$('#opts .row')) { const lb = r.firstElementChild; lb.style.display = 'grid'; lb.style.gridTemplateColumns = '11px minmax(0,1fr)'; lb.style.columnGap = '0'; }
+
+  /* Reuse matrix */
+  const MX = [['FieldRow', 'label, change dot, reset', [1,1,1,1,1,1,0,0,0]], ['StyleFields', 'font, colors, alignment', [1,1,1,0,0,0,0,0,0]], ['ColorField', 'tokens or any color', [1,1,1,0,1,0,0,0,0]], ['BorderEditor', 'per-side borders', [1,1,1,0,0,0,0,0,0]], ['ExpressionEditor', 'CodeMirror 6', [1,0,1,1,1,1,0,0,0]], ['ConditionBuilder', 'builder view of an expression', [0,0,1,0,1,0,0,0,0]], ['OrderedList', 'drag and keyboard reorder', [1,1,1,0,0,0,0,0,0]], ['SchemaField', 'control from a schema type', [1,0,0,1,1,1,0,0,0]], ['SearchList', 'filterable list on Command', [0,1,0,1,0,1,1,0,1]], ['ChangeList', 'operations explained in words', [1,1,1,1,1,1,0,1,1]], ['StudioShell', 'nav, list, docked editor', [0,1,1,1,1,1,0,0,0]]];
+  $('#matrix').innerHTML = MX.map(([n, d, u]) => `<tr><td><b>${n}</b><div class="note">${d}</div></td>${u.map((x) => `<td>${x ? '<span class="mk" role="img" aria-label="used"></span>' : ''}</td>`).join('')}</tr>`).join('');
+
+  /* Roadmap */
+  const PH = [
+    ['Foundations', 0, 2, "grid-config: schema, defineOp, compiler and diff for today's formats; layout controller with draft and undo", 'Format toolbar runs on operations; zero React renders on updates still holds'],
+    ['Layouts and seed', 2, 1.5, 'IndexedDB store, seed.json loader and global layouts, layout menu, history, import and export', 'A grid boots from seed.json; save, switch, restore, export and import work'],
+    ['Column inspector', 3.5, 2.5, 'The shared composites; Header, Cells and Format tabs; composed cell renderer; header parts', 'Every inspector control works; visual snapshots pass'],
+    ['Columns and groups', 6, 1.5, 'StudioShell, column tree, groups made and styled on the fly', 'Group, ungroup and style without losing column state'],
+    ['Expressions', 7.5, 3.5, 'Grammar, checker, compiler, aggregate engine, ExpressionEditor, rules, calculated columns', '20 rules and 5 calculated columns on 50,000 rows within budget'],
+    ['Editing and alerts', 11, 2, 'Editable conditions, editors and checks; row and book alerts, toasts, log', 'Bad values blocked; alerts and aggregates under 2 ms per batch'],
+    ['Options and palette', 13, 1.5, 'Generated options catalogue, rebuild with state, ⌘K palette', 'Every current option is findable and editable by its type'],
+    ['VS Code and MCP', 14.5, 2.5, 'grid-mcp server, VS Code extension, seed tools, dev bridge with drafts', 'Copilot and Claude Code edit seed.json and a running dev grid'],
+    ['Assistant', 17, 2.5, 'Endpoint, panel, change sets, explain-this-row, evaluation set', '90% of the evaluation set right on the first proposal'],
+    ['Hardening', 19.5, 1.5, 'Accessibility pass, migrations, docs, benchmark and line-cap checks in CI', 'All budgets green; every panel usable by keyboard alone'],
+  ];
+  $('#gantt').innerHTML = PH.map(([n, s, w], i) => `<div>${n}</div><div class="lane"><div class="b${i % 2 ? ' alt' : ''}" style="left:${(s / 22) * 100}%;width:${(w / 22) * 100}%">${w} wk</div></div>`).join('');
+  $('#phases').innerHTML = PH.map(([n, , , ships, done]) => `<tr><td data-l="Phase"><b>${n}</b></td><td data-l="Ships">${ships}</td><td data-l="Done when">${done}</td></tr>`).join('');
+
+  /* Copy buttons */
+  for (const b of $$('.copy')) b.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('#' + b.dataset.copy).textContent); b.textContent = 'Copied'; } catch { b.textContent = 'Select and copy'; }
+    setTimeout(() => (b.textContent = 'Copy'), 1600);
+  });
+
+  /* Tabs: any tablist with data-tabs; panels in the nearest scope */
+  for (const tl of $$('[data-tabs]')) {
+    const scope = tl.closest('[data-tabscope]') || tl.closest('.app');
+    const tabs = $$('[role=tab]', tl);
+    const show = (t) => {
+      for (const x of tabs) { const on = x === t; x.setAttribute('aria-selected', on); x.tabIndex = on ? 0 : -1; }
+      for (const p of $$('[data-panel]', scope)) if (tabs.some((x) => x.dataset.tab === p.dataset.panel)) p.hidden = p.dataset.panel !== t.dataset.tab;
+    };
+    tl.addEventListener('click', (e) => { const t = e.target.closest('[role=tab]'); if (t) show(t); });
+    tl.addEventListener('keydown', (e) => { if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return; const i = tabs.indexOf(document.activeElement); const t = tabs[(i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length]; t.focus(); show(t); });
+    show(tabs.find((x) => x.getAttribute('aria-selected') === 'true') || tabs[0]);
+  }
+
+  /* View switches: Builder/Expression, row/book */
+  for (const g of $$('[data-ui]')) g.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-v]'); if (!b) return;
+    for (const x of g.children) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }
+    for (const el of $$(`[data-show^="${g.dataset.ui}:"]`)) el.hidden = el.dataset.show !== `${g.dataset.ui}:${b.dataset.v}`;
+  });
+
+  /* Inspector: state → scoped CSS (as the real compiler does), change dots, counts, JSON */
+  const ins = $('#ins');
+  const BASE = { c: { weight: '400', italic: false, underline: false, ink: 'default', fill: 'none', align: 'right' }, b: { top: false, right: false, bottom: false, left: false, w: '1', s: 'solid', c: 'muted' }, h: { weight: '500', case: 'none', fill: 'none', under: 'none', icon: 'none' } };
+  const START = { c: { weight: '600', italic: false, underline: false, ink: 'default', fill: 'none', align: 'right' }, b: { top: false, right: true, bottom: false, left: true, w: '1', s: 'dashed', c: 'accent' }, h: { weight: '700', case: 'upper', fill: 'none', under: 'accent', icon: 'after' } };
+  const S = structuredClone(START);
+  const get = (p, o = S) => p.split('.').reduce((a, k) => a[k], o);
+  const set = (p, v) => { const [a, k] = p.split('.'); S[a][k] = v; };
+  const changed = (p) => String(get(p)) !== String(get(p, BASE));
+  const FILL = { none: 'transparent', neutral: 'color-mix(in oklab,white 8%,transparent)', accent: 'color-mix(in oklab,var(--k-acc) 20%,transparent)', positive: 'color-mix(in oklab,var(--k-pos) 18%,transparent)', negative: 'color-mix(in oklab,var(--k-neg) 18%,transparent)', info: 'color-mix(in oklab,var(--k-info) 18%,transparent)' };
+  const INK = { default: 'var(--k-fg)', muted: 'var(--k-mfg)', accent: 'var(--k-acc-ink)', positive: 'var(--k-pos)', negative: 'var(--k-neg)', info: 'var(--k-info)' };
+  const LINE = { muted: 'var(--k-mfg)', accent: 'var(--k-acc)', positive: 'var(--k-pos)', negative: 'var(--k-neg)' };
+  const SIDES = ['top', 'right', 'bottom', 'left'];
+  const ALL = Object.keys(BASE).flatMap((a) => Object.keys(BASE[a]).map((k) => a + '.' + k));
+  const css = document.createElement('style'); document.head.append(css);
+  const toConfig = () => {
+    const out = {};
+    const put = (path, v) => { const ks = path.split('.'); let o = out; ks.slice(0, -1).forEach((k) => (o = o[k] ??= {})); o[ks.at(-1)] = v; };
+    const { c, b, h } = S;
+    if (changed('h.weight')) put('header.text.weight', +h.weight);
+    if (changed('h.case')) put('header.text.case', h.case);
+    if (changed('h.fill')) put('header.fill', 'token:' + h.fill);
+    if (changed('h.icon')) put('header.icon', { name: 'dollar', position: h.icon });
+    if (changed('h.under')) put('header.border.bottom', { width: 2, style: 'solid', color: 'token:' + h.under });
+    if (changed('c.weight')) put('cells.font.weight', +c.weight);
+    if (c.italic) put('cells.font.italic', true);
+    if (c.underline) put('cells.font.underline', true);
+    if (changed('c.ink')) put('cells.color', 'token:' + c.ink);
+    if (changed('c.fill')) put('cells.fill', 'token:' + c.fill);
+    if (changed('c.align')) put('cells.align.h', c.align);
+    for (const s of SIDES) if (b[s]) put('cells.border.' + s, { width: +b.w, style: b.s, color: 'token:' + b.c });
+    return { columns: Object.keys(out).length ? { price: out } : {} };
+  };
+  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const render = () => {
+    const { c, b, h } = S;
+    const border = SIDES.filter((s) => b[s]).map((s) => `border-${s}:${b.w}px ${b.s} ${LINE[b.c]};`).join('');
+    css.textContent = `#ins td[data-c=price]{font-weight:${c.weight};font-style:${c.italic ? 'italic' : 'normal'};text-decoration:${c.underline ? 'underline' : 'none'};color:${INK[c.ink]};background:${FILL[c.fill]};text-align:${c.align};${border}}
+#ins th[data-c=price]{font-weight:${h.weight};text-transform:${h.case === 'upper' ? 'uppercase' : 'none'};letter-spacing:${h.case === 'upper' ? '.03em' : '0'};background:${h.fill === 'none' ? 'var(--k-card)' : FILL[h.fill]};color:var(--k-fg);border-bottom:${h.under === 'none' ? '1px solid var(--k-line)' : '2px solid ' + LINE[h.under]}}
+#ins th[data-c=price] .hi{display:${h.icon === 'none' ? 'none' : 'inline'};order:${h.icon === 'before' ? -1 : 1}}`;
+    for (const g of $$('[data-k]', ins)) for (const x of g.children) { const on = String(get(g.dataset.k)) === x.dataset.v; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }
+    for (const x of $$('[data-bool]', ins)) { const on = !!get(x.dataset.bool); x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }
+    for (const x of $$('[data-side]', ins)) if (x.dataset.side !== 'all') { x.classList.toggle('on', b[x.dataset.side]); x.setAttribute('aria-pressed', b[x.dataset.side]); }
+    for (const r of $$('.row[data-keys]', ins)) r.classList.toggle('chg', r.dataset.keys.split(' ').some(changed));
+    for (const sec of $$('.sec', ins)) {
+      const keys = new Set($$('.row[data-keys]', sec).flatMap((r) => r.dataset.keys.split(' ')));
+      if (keys.size) $('.cnt', sec).textContent = [...keys].filter(changed).length || '';
+    }
+    for (const t of $$('[data-cnt]', ins)) t.textContent = ALL.filter((p) => t.dataset.cnt.split(' ').includes(p.split('.')[0]) && changed(p)).length || '';
+    const total = ALL.filter(changed).length;
+    $('#inscount').textContent = total ? `${total} change${total > 1 ? 's' : ''} to Price` : 'No changes';
+    const on = SIDES.filter((s) => b[s]);
+    const list = on.length === 4 ? 'All sides' : on.map((s, i) => (i ? s : s[0].toUpperCase() + s.slice(1))).join(on.length === 2 ? ' and ' : ', ');
+    $('#bsay').textContent = on.length ? `${list}: ${b.w}px ${b.s} ${b.c}` : 'No borders';
+    const lines = JSON.stringify(toConfig(), null, 2).split('\n');
+    $('#jsong').innerHTML = lines.map((_, i) => `<span>${i + 1}</span>`).join('');
+    $('#jsonc').innerHTML = lines.map((l) => `<div class="ln">${esc(l).replace(/("[^"]+")(:)/g, '<span class="t-c">$1</span>$2').replace(/: ("[^"]*")/g, ': <span class="t-s">$1</span>').replace(/: (-?\d+|true|false)/g, ': <span class="t-n">$1</span>')}</div>`).join('');
+  };
+  ins.addEventListener('click', (e) => {
+    const t = e.target.closest('button'); if (!t || !ins.contains(t)) return;
+    if (t.dataset.bool) set(t.dataset.bool, !get(t.dataset.bool));
+    else if (t.dataset.side === 'all') { const v = !SIDES.every((s) => S.b[s]); SIDES.forEach((s) => (S.b[s] = v)); }
+    else if (t.dataset.side) S.b[t.dataset.side] = !S.b[t.dataset.side];
+    else if (t.dataset.reset === 'all') for (const p of ALL) set(p, get(p, BASE));
+    else if (t.dataset.reset) for (const p of t.dataset.reset.split(' ')) set(p, get(p, BASE));
+    else if (t.dataset.v && t.parentElement.dataset.k) set(t.parentElement.dataset.k, t.dataset.v);
+    else return;
+    render();
+  });
+  render();
+}
+</script>
+</body>
+</html>

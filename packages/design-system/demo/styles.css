@@ -1,0 +1,8 @@
+@import 'tailwindcss';
+@import '../css/fonts.css';
+@import '../css/tailwind.css';
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 4.5rem;
+}

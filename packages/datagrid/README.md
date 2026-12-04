@@ -1,0 +1,362 @@
+# @widgetstools/datagrid
+
+A React component that hosts a **vanilla JavaScript AG Grid Enterprise** grid (created with
+`createGrid`, not the AG Grid React wrapper) under a head section of toolbars:
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│ Main toolbar         title · row count · panels · sizing · export
+│ Format toolbar       style · colors · number formats · presets│
+│ Quick filter toolbar search all columns · "N of M rows"      │  head: each toolbar
+│ Edit toolbar         editing on/off · add · delete · undo/redo│  can be hidden
+│ Custom toolbar       your children                           │
+├──────────────────────────────────────────────────────────────┤
+│                                                              │
+│                AG Grid (fills the remaining height)          │
+│                                                              │
+└──────────────────────────────────────────────────────────────┘
+```
+
+Hidden toolbars take no space. When every toolbar is hidden the head disappears and the grid fills
+the whole component.
+
+## Install
+
+The package lives in this npm workspace. From another workspace package:
+
+```bash
+npm install @widgetstools/datagrid @widgetstools/design-system ag-grid-community ag-grid-enterprise react react-dom
+```
+
+React (18 or 19) and AG Grid (36) are peer dependencies, so the app controls their versions.
+
+## Usage
+
+```tsx
+import { DataGrid } from '@widgetstools/datagrid';
+import type { GridOptions } from 'ag-grid-community';
+import '@widgetstools/datagrid/style.css';
+import '@widgetstools/design-system/tokens.css'; // or tailwind.css in a shadcn app
+
+const gridOptions: GridOptions<Order> = {
+  columnDefs: [
+    { field: 'symbol' },
+    { field: 'qty', type: 'numericColumn' },
+    { field: 'price', type: 'numericColumn' },
+  ],
+  getRowId: (p) => p.data.orderId,
+};
+
+export function Blotter({ feed }: { feed: OrderFeed }) {
+  return (
+    <div style={{ height: 600 }}>
+      <DataGrid<Order>
+        title="Orders"
+        gridOptions={gridOptions}
+        licenseKey={import.meta.env.VITE_AG_GRID_LICENSE_KEY}
+        onGridReady={(api) => {
+          // From here on, the grid is driven through its API, not through React.
+          feed.snapshot().then((orders) => api.setGridOption('rowData', orders));
+          feed.onChange((changes) => api.applyTransactionAsync(changes));
+        }}
+      />
+    </div>
+  );
+}
+```
+
+The component fills its parent (`height: 100%`), so give the parent a height. Import the stylesheet
+and the design system's tokens once in your app (see [Theming](#theming)).
+
+### React places the grid; the grid API drives it
+
+The grid is vanilla AG Grid, created once and never bound to React state:
+
+- **Created once.** `gridOptions` (with the initial `rowData` and `columnDefs`) is read when the grid
+  is created; later renders never push anything into it. There are no `rowData` / `columnDefs` props
+  to keep in sync.
+- **Changed through `GridApi`.** Get it from `onGridReady` or, inside the grid, `useDataGrid()`. Use
+  `applyTransactionAsync` for streaming updates, `applyTransaction` for one-off changes,
+  `setGridOption` for anything else.
+- **Re-rendering the page costs the grid nothing.** `DataGrid` is memoized and ignores the props it
+  only reads at creation or on use (`gridOptions`, `modules`, `licenseKey`, `onGridReady`, `newRow`,
+  `exportFileName`), so inline objects and callbacks are fine.
+- **Toolbars read from the grid, never write state into it.** Each reads what it shows on the grid
+  events that can change it, at most once per animation frame, and re-renders only when that value
+  changes. A stream of price updates that leaves the row count alone renders nothing.
+- **The quick filter box is uncontrolled.** Typing goes to the grid's `quickFilterText` (debounced)
+  without rendering React, and the box follows the grid when the filter is set through the API.
+- **Formats cost the grid almost nothing.** Bold, italic and alignment are CSS rules scoped to the
+  grid. Number formats install a value formatter on that one column, through the API, and refresh
+  only its cells.
+
+### Hiding toolbars
+
+Every toolbar is visible unless set to `false`:
+
+```tsx
+<DataGrid toolbars={{ format: false, edit: false }} … />
+```
+
+Toolbar ids: `main`, `format`, `quickFilter`, `edit`, `custom`.
+
+Users can also show and hide toolbars themselves: a small pill on the grid's top edge, centered,
+opens a thin floating bubble with a switch per toolbar (Escape or a click outside closes it). The
+grid keeps that choice as its own UI state. `toolbars` sets the starting point (and resets it when
+you pass different values), `onToolbarsChange` tells you what the user picked, and
+`toolbarSwitcher={false}` removes the pill:
+
+```tsx
+const [toolbars, setToolbars] = useState<ToolbarVisibility>({ edit: false });
+<DataGrid toolbars={toolbars} onToolbarsChange={setToolbars} … />
+```
+
+### A custom (fifth) toolbar
+
+Children become a fifth toolbar under the built-in ones. Inside it, `useDataGrid()` gives you the grid
+API, and `ToolbarButton`, `ToolbarGroup`, `ToolbarSeparator` and `ToolbarSpacer` match the built-in
+look:
+
+```tsx
+import { DataGrid, ToolbarButton, ToolbarSpacer, useDataGrid } from '@widgetstools/datagrid';
+
+function OrderActions() {
+  const { api } = useDataGrid<Order>();
+  return (
+    <>
+      <ToolbarButton label="Expand all" onClick={() => api?.expandAll()} disabled={!api} />
+      <ToolbarSpacer />
+      <ToolbarButton label="Open orders only" onClick={() => api?.setFilterModel({ status: { filterType: 'set', values: ['NEW'] } })} />
+    </>
+  );
+}
+
+<DataGrid customToolbarLabel="Order actions" …>
+  <OrderActions />
+</DataGrid>
+```
+
+The custom toolbar appears only when there are children, and `toolbars={{ custom: false }}` hides it.
+
+## Props
+
+| Prop | Type | Default | |
+|---|---|---|---|
+| `gridOptions` | `GridOptions` | | Any AG Grid option, including the initial `rowData` and `columnDefs`. Read once, when the grid is created; change the grid through its API afterwards. |
+| `title` | `ReactNode` | | Shown at the start of the main toolbar. |
+| `toolbars` | `{ main?, format?, quickFilter?, edit?, custom?: boolean }` | all shown | Toolbar visibility. Users can change it with the switcher; new values reset it. |
+| `onToolbarsChange` | `(visibility) => void` | | Called when the user shows or hides a toolbar with the switcher. |
+| `toolbarSwitcher` | `boolean` | `true` | The pill on the top edge that opens the toolbar switches. |
+| `children` | `ReactNode` | | Content of the custom toolbar. |
+| `customToolbarLabel` | `string` | `"Custom toolbar"` | Accessible name of the custom toolbar. |
+| `colorScheme` | `'light' \| 'dark'` | follow page | Force light or dark for this grid. Unset: follows `<html class="dark">`. |
+| `modules` | `Module[]` | `[AllEnterpriseModule]` | AG Grid modules for this grid. Read once. |
+| `licenseKey` | `string` | | AG Grid Enterprise key, set at creation. Without it the grid shows a watermark. |
+| `newRow` | `() => Partial<TData>` | `{}` | Builds the row the Add row button inserts. Read on click. |
+| `exportFileName` | `string` | `"export"` | File name for CSV and Excel exports. Read on click. |
+| `gridId` | `string` | — | Turns on saved layouts and names this grid in `seed.json` and storage. Read once. |
+| `seed` | parsed `seed.json` | — | Global layouts, the default layout, and columns/options when `gridOptions` has none. Checked, read once. |
+| `layoutStorage` | `LayoutStore \| false` | IndexedDB | Where layouts are kept; `false` keeps them in memory. Read once. |
+| `studio` | `() => Promise<StudioModule>` | — | Turns on Grid Studio, loaded the first time it opens: `studio={() => import('@widgetstools/datagrid-studio')}`. Read once. |
+| `onGridReady` | `(api: GridApi) => void` | | Called once with the grid API: the way to drive the grid. |
+| `className`, `style` | | | Applied to the root element. |
+
+### Defaults the component adds
+
+These are merged under your `gridOptions`, so anything you set wins:
+
+- `theme: agGridTheme` from `@widgetstools/design-system/ag-grid` (light and dark modes)
+- `rowSelection: { mode: 'multiRow', checkboxes: false, headerCheckbox: false, enableClickSelection: true }`
+- `cellSelection: true`, so cell ranges choose the columns the format toolbar formats
+  (click and Ctrl/Shift-click select rows for Delete)
+- `undoRedoCellEditing: true`
+- `sideBar: { toolPanels: ['columns', 'filters'], hiddenByDefault: true }` (opened by the main toolbar)
+- `defaultColDef.filter: true`
+
+## The toolbars
+
+**Main.** Title and row count; Columns and Filters buttons that open the side bar panels (only shown
+when a side bar is configured); Autosize, Fit and Reset for column layout; CSV and Excel export
+(each shown only when its AG Grid module is registered).
+
+**Format.** A single row of boxed controls, like a spreadsheet ribbon. When the grid is too narrow
+for all of them, the row scrolls, with chevrons at both ends, and the ⋮ More menu stays pinned at
+the right. It works on the **selected columns**: every column of the selected cell ranges (drag across
+cells; the default `cellSelection: true` turns ranges on), or else the column of the focused cell.
+The count box shows how many columns are selected, and the name box shows the first one.
+
+| Control | What it does |
+|---|---|
+| Cells / Header | Switch between formatting the cells and formatting the column headers |
+| B · I · U | Bold, italic, underline |
+| Align left / center / right, font size | Alignment and a font size from 9 to 20px |
+| Text color, fill color, borders | Colors from the design tokens, so they follow light and dark mode; a border on all sides or one side |
+| $ · % · # | Currency (USD), percent, thousands separator |
+| Number format menu (`# TICK32`) | General, Number, Currency, Percent, Basis points, Scientific, Bond 32nds (`99-16+`) |
+| Fewer / more decimals | Decimal places, starting from 2 |
+| Templates | Price, Quantity, Notional, P&L, Change %, Spread, Bond price, Highlight, Subtle. A template replaces the column's format |
+| Auto | Format from the data: numbers right-aligned with the decimals they use (up to 4) and separators for large values; text left-aligned |
+| Format painter | Copies the first selected column's format; select other columns to paint it on |
+| ƒ Color by sign | Positive numbers green, negative red |
+| Column | Opens AG Grid's column menu (pin, size, sort, group) |
+| Undo / redo | Takes back or reapplies the last format change; the tooltip names it ("Undo “Price and Qty: bold”"). ⌘Z and ⇧⌘Z (Ctrl+Z, Ctrl+Y) work while the toolbar has focus |
+| ⋮ More | Clear header format, clear format, copy format to all columns, clear all formats |
+
+Number controls are enabled for numeric columns in Cells mode. Formats live in the grid's
+**layout** (from [`@widgetstools/grid-config`](../grid-config)), keyed by column id, so give computed
+columns (`valueGetter`) a `colId`. Every toolbar action is one checked operation on the layout, so a
+change to many columns is one undo step. Changes to many columns at once (templates, Auto, copy to
+all, clear) also show a short notice with an Undo button. Your own `cellStyle`,
+`valueFormatter` and `cellClassRules` still apply; the format is layered on top.
+
+A column counts as numeric when its `cellDataType` is `number`, its `type` includes `numericColumn`,
+or its first displayed value is a number.
+
+**Quick filter.** Filters rows on every column (`quickFilterText`, debounced by 150 ms). Escape clears
+it. Shows "N of M rows" while anything filters, and a Clear column filters button while column
+filters are set.
+
+**Edit.** Editing on/off sets `defaultColDef.editable` (a column's own `editable` still wins). Add row
+inserts `newRow()` at the top and, when editing is on, starts editing its first editable cell. Delete
+removes the selected rows. Undo and Redo undo cell edits (format changes have their own undo, in the format toolbar).
+
+All grid changes go through AG Grid's transaction API, so `getRowId` is recommended for
+predictable updates.
+
+## Saved layouts
+
+Give the grid an id, and optionally the app's `seed.json`, to turn on layouts:
+
+```tsx
+import seed from './seed.json';
+
+<DataGrid gridId="orders-blotter" seed={seed} gridOptions={{ rowData }} />
+```
+
+A layout keeps the column formats and the column arrangement: widths, order, pinning, hidden
+columns, sort, filters and grouping (not scroll, focus or selection). The layout menu in the main
+toolbar shows the layout's name and version, with a dot and Save / Discard while there are unsaved
+changes. ⌘S (Ctrl+S) saves while focus is in the grid.
+
+- **Global layouts** come from `seed.json` (`grids.<gridId>.layouts`) and are read-only: changes to
+  one are saved as a new layout. `defaultLayout` picks the one a grid opens with. Raising
+  `seedVersion` drops unsaved edits of the old global layouts.
+- **My layouts** are saved in this browser (IndexedDB). Every save is a new version; History shows
+  each version's changes against the draft, and Restore makes it the draft again (undoable).
+- **Drafts**: unsaved changes are kept per layout, so switching layouts or reloading loses nothing.
+- **Export** writes a `.gridlayout.json` file (or copies it); **Import** checks a file, shows what
+  each layout would change, and imports it as a copy or as a new version of yours. Imported
+  layouts are listed under "Shared with me".
+- **Use as my default** picks the layout a grid opens with; otherwise it reopens the last one shown.
+
+When `gridOptions` has no `columnDefs`, the grid takes its columns from the seed
+(`colId`, `field`, `headerName`, `type`, `width`, `editable`), so a grid can boot from `seed.json`
+with only row data. The seed's `gridOptions` (plain JSON) apply under the app's own.
+
+## Customizing a column (Grid Studio)
+
+With the `studio` prop, a column can be customized in an inspector docked beside the grid: from
+"Customize column…" in the column menu, the Customize button in the main toolbar, or ⌘I (Ctrl+I)
+on the focused cell. The inspector is
+[`@widgetstools/datagrid-studio`](../datagrid-studio/README.md), loaded only when it first opens.
+
+Everything it changes is part of the layout, so it is undoable, counted as unsaved changes and
+saved with the layout:
+
+- **Header**: label and tooltip, text style, fill, alignment, an icon before or after the label,
+  and which header parts show, in which order (label, sort indicator, filter button, menu button).
+- **Cells**: font, size, weight, italic, underline, letter case, color, fill, alignment, borders
+  per side (1–3px, solid, dashed or dotted, any color), and cell parts: a change arrow, the value,
+  a data bar and a change badge, in any order.
+- **Format**: number style, decimals, separators, K/M/B scale, negatives as -1.00 or (1.00), red
+  for negatives, a prefix and suffix, and templates.
+
+The grid applies header and cell settings through column definitions (`ColumnSync`: header name,
+tooltip, a header template, a cell renderer), and puts each column's own values back when a
+setting is cleared. Text styles stay in the scoped stylesheet; borders are drawn on a
+pseudo-element, so they never hide the grid's focus and range borders.
+
+## Theming
+
+The grid and toolbars use [`@widgetstools/design-system`](../design-system/README.md): the grid
+theme is its `agGridTheme`, and the toolbars use its CSS variables, which have shadcn/ui names
+(`--card`, `--border`, `--primary`, `--radius`, …). Load them once in the app, either
+`@widgetstools/design-system/tokens.css` or, in a shadcn/Tailwind app,
+`@widgetstools/design-system/tailwind.css`. Another shadcn theme works too.
+
+Dark mode follows the page: add the `dark` class to `<html>` (shadcn's convention, e.g. next-themes
+or `useColorScheme()`), and the grid switches its AG Grid mode to match. `colorScheme="dark"` or
+`"light"` forces one grid regardless of the page.
+
+To use a different grid theme, pass it in `gridOptions.theme`, e.g. the design system's
+`agGridCssVarTheme`, or one made with `createAgGridTheme({ params: { spacing: 4 } })`.
+
+## Exports
+
+- `DataGrid` and its props type `DataGridProps`
+- `useDataGrid()` returns `{ api, formats, layouts, openInspector, newRow, exportFileName }` inside `<DataGrid>`
+- Grid Studio: the `StudioModule` and `ColumnInspectorProps` types, `ColumnSync` and `headerTemplate`
+- Toolbar pieces: `Toolbar`, `ToolbarButton`, `ToolbarGroup`, `ToolbarSeparator`, `ToolbarSpacer`, `Icons`
+- `ToolbarSwitcher`: the pill and bubble of toolbar switches, if you want them elsewhere
+- The built-in toolbars: `MainToolbar`, `FormatToolbar`, `QuickFilterToolbar`, `EditToolbar`. Hide one with
+  `toolbars` and render your own version, or reuse one inside the custom toolbar.
+- `useGridState(api, events, read, initial, equals?)`: reads a value from the grid for your own toolbar,
+  re-reading it when one of `events` fires (once per animation frame at most) and re-rendering only
+  when it changed (`shallowEqual` by default). `countRows(api)` and `shallowEqual` come with it.
+- `FormatStore` (its `layout` is the grid's `LayoutController`: `apply(ops)`, `undo()`, `redo()`,
+  `undoLabel`, `dirty`, `load(layout)`), plus `LayoutController`, `parseLayout`, `parseOp`, `explainOp` and
+  the types `Layout`, `LayoutChange`, `Op` re-exported from `@widgetstools/grid-config`
+- `bindFormats`, `formatCss`, `syncNumberFormatters`, `formatNumber`, `formatTick32`, and the
+  format types `ColumnFormat`, `TextFormat`, `NumberStyle`, `CellBorder`
+- Layouts: `LayoutMenu`, `LayoutSession` (on `useDataGrid().layouts`), `LayoutStore`, `applyGridState`
+- The format presets: `TEMPLATES`, `TEXT_COLORS`, `FILL_COLORS`, `BORDERS`, `FONT_SIZES`, `NUMBER_STYLES`, `autoFormat`
+- `ToolbarMenu`, `MenuItem`, `MenuLabel`, `MenuSeparator`: a toolbar button with a dropdown menu, for your own toolbars
+
+## Develop
+
+From `packages/datagrid` (or the repo root with `-w @widgetstools/datagrid`):
+
+```bash
+npm run dev
+```
+
+Opens the demo (`demo/`): a trading terminal around the grid, built on the design system the way an
+app would use it (Tailwind v4 with `@widgetstools/design-system/tailwind.css`, a shadcn switch, and
+`useColorScheme()`). Around the 2,000-order blotter: a market header, an order book with depth bars,
+market trades and a ticker tape, all simulated (`demo/market.ts`) and following the symbol of the
+row you click. The pill on the grid's top edge (or the Toolbars menu in the top bar, kept in sync) shows or hides
+each grid toolbar, the sun/moon button
+switches light and dark (dark by default), `/` jumps to the quick filter, and the custom
+"Live prices" toolbar streams price updates that flash in the grid. Put an AG Grid license key in
+`packages/datagrid/.env.local` as `VITE_AG_GRID_LICENSE_KEY=...` to remove the watermark.
+
+```bash
+npm test
+```
+
+```bash
+npm run typecheck
+```
+
+```bash
+npm run build
+```
+
+The build writes `dist/datagrid.js` (ES module; React and AG Grid stay external), `dist/datagrid.css`
+and type declarations in `dist/types/`.
+
+```
+packages/datagrid/
+├── src/
+│   ├── DataGrid.tsx          The component: creates the grid, lays out head and body
+│   ├── toolbars/             Toolbar pieces and the four built-in toolbars
+│   ├── format.ts             Column formats: the store, number styles, CSS, formatters
+│   ├── formatPresets.ts      Colors, templates and auto-format for the format toolbar
+│   ├── context.ts            useDataGrid()
+│   ├── useGridState.ts       Grid state hook used by the toolbars
+│   ├── icons.tsx             Inline SVG icons
+│   ├── types.ts              Public types
+│   └── styles.css            Layout and toolbar styles
+├── demo/                     Vite demo app (npm run dev)
+└── test/                     Vitest + Testing Library tests
+```

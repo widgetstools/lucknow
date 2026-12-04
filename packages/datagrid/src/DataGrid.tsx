@@ -1,0 +1,296 @@
+import { syncAgGridThemeMode } from '@widgetstools/design-system';
+import { agGridTheme } from '@widgetstools/design-system/ag-grid';
+import { createGrid, type GetMainMenuItems, type GridApi, type GridOptions } from 'ag-grid-community';
+import { AllEnterpriseModule, LicenseManager } from 'ag-grid-enterprise';
+import { lazy, memo, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+
+import { DataGridContext, type DataGridContextValue } from './context';
+import { parseSeed, type Seed } from '@widgetstools/grid-config';
+
+import { ColumnSync } from './columns';
+import { bindFormats, FormatStore } from './format';
+import { withSeed } from './layouts/seedGrid';
+import { LayoutSession } from './layouts/session';
+import { LayoutStore } from './layouts/store';
+import { EditToolbar } from './toolbars/EditToolbar';
+import { FormatToolbar } from './toolbars/FormatToolbar';
+import { MainToolbar } from './toolbars/MainToolbar';
+import { QuickFilterToolbar } from './toolbars/QuickFilterToolbar';
+import { cx, Toolbar } from './toolbars/Toolbar';
+import { ToolbarSwitcher } from './toolbars/ToolbarSwitcher';
+import type { ColumnInspectorProps, DataGridProps, ToolbarId, ToolbarVisibility } from './types';
+
+const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+
+/** Defaults the toolbars rely on. Anything in the `gridOptions` prop wins. */
+function withDefaults<TData>(options: GridOptions<TData>): GridOptions<TData> {
+  return {
+    theme: agGridTheme,
+    rowSelection: { mode: 'multiRow', checkboxes: false, headerCheckbox: false, enableClickSelection: true },
+    // Cell ranges choose the columns the format toolbar formats.
+    cellSelection: true,
+    undoRedoCellEditing: true,
+    sideBar: { toolPanels: ['columns', 'filters'], hiddenByDefault: true },
+    ...options,
+    defaultColDef: { filter: true, ...options.defaultColDef },
+  };
+}
+
+const TOOLBAR_IDS: ToolbarId[] = ['main', 'format', 'quickFilter', 'edit', 'custom'];
+
+/** Every toolbar is shown unless set to `false`. */
+const normalize = (v: ToolbarVisibility = {}): Record<ToolbarId, boolean> =>
+  Object.fromEntries(TOOLBAR_IDS.map((id) => [id, v[id] !== false])) as Record<ToolbarId, boolean>;
+
+const visibilityKey = (v: ToolbarVisibility | undefined) => TOOLBAR_IDS.map((id) => (v?.[id] === false ? 0 : 1)).join('');
+
+/**
+ * A React component that hosts a vanilla (framework-free) AG Grid Enterprise grid under a head
+ * section of up to five toolbars: main, format, quick filter, edit, and an optional custom toolbar
+ * given as children. Hidden toolbars take no space; the grid fills whatever height is left.
+ *
+ * React only places the grid. It is created once from `gridOptions` and from then on is driven
+ * through its `GridApi` (from `onGridReady` or `useDataGrid()`): React state never flows into it,
+ * and re-rendering this component never touches it.
+ */
+function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
+  const {
+    title,
+    toolbars,
+    toolbarSwitcher = true,
+    customToolbarLabel = 'Custom toolbar',
+    children,
+    colorScheme,
+    className,
+    style,
+  } = props;
+
+  const gridRef = useRef<HTMLDivElement>(null);
+  const scope = useId();
+  // The only React state: whether the grid exists yet. It changes once, when the grid is created.
+  const [api, setApi] = useState<GridApi<TData> | null>(null);
+  const [formats] = useState(() => new FormatStore());
+  // Saved layouts, when the grid has an id. Created once, like the grid.
+  const [seed] = useState<Seed | undefined>(() => (props.seed === undefined ? undefined : parseSeed(props.seed)));
+  const [layouts] = useState(() => {
+    if (!props.gridId) return null;
+    const storage = props.layoutStorage === false ? null : (props.layoutStorage ?? (globalThis.indexedDB ? new LayoutStore() : null));
+    return new LayoutSession(props.gridId, formats.layout, storage, seed);
+  });
+
+  // Grid Studio: the column inspector, loaded the first time it opens.
+  const [sync] = useState(() => new ColumnSync((id) => formats.layout.layout.columns[id]));
+  const [Inspector] = useState(() => {
+    const load = props.studio;
+    return load ? lazy(() => load().then((m) => ({ default: m.ColumnInspector }))) : null;
+  });
+  const [inspecting, setInspecting] = useState<string | null>(null);
+  const openRef = useRef<(colId?: string) => void>(() => {});
+
+  // Latest props, read when they are needed rather than pushed anywhere.
+  const propsRef = useRef(props);
+  propsRef.current = props;
+
+  // Toolbar visibility is the grid's own UI state (the switcher changes it). The `toolbars` prop
+  // sets it, and setting the prop to different values later resets it.
+  const [visibility, setVisibility] = useState(() => normalize(toolbars));
+  const [toolbarsKey, setToolbarsKey] = useState(() => visibilityKey(toolbars));
+  if (visibilityKey(toolbars) !== toolbarsKey) {
+    setToolbarsKey(visibilityKey(toolbars));
+    setVisibility(normalize(toolbars));
+  }
+  const setToolbar = (id: ToolbarId, visible: boolean) => {
+    const next = { ...visibility, [id]: visible };
+    setVisibility(next);
+    propsRef.current.onToolbarsChange?.(next);
+  };
+
+  useEffect(() => {
+    const el = gridRef.current;
+    if (!el) return;
+    const p = propsRef.current;
+    if (p.licenseKey) LicenseManager.setLicenseKey(p.licenseKey);
+
+    const options = withDefaults<TData>(withSeed(p.gridOptions ?? {}, seed, p.gridId));
+    if (p.studio) options.getMainMenuItems = withCustomize(options.getMainMenuItems, (id) => openRef.current(id));
+    const created = createGrid<TData>(el, options, {
+      modules: p.modules ?? [AllEnterpriseModule],
+    });
+    // Labels for undo and change lists use the names people see in the header.
+    formats.layout.columnName = (id) => {
+      const column = created.getColumn(id);
+      return column ? (created.getDisplayNameForColumn(column, 'header') ?? undefined) : undefined;
+    };
+    const unbindFormats = bindFormats(created, formats, scope, sync);
+    const detachLayouts = layouts?.attach(created);
+    setApi(created);
+    p.onGridReady?.(created);
+    return () => {
+      detachLayouts?.();
+      unbindFormats();
+      setApi(null);
+      created.destroy();
+    };
+  }, [formats, layouts, seed, scope, sync]);
+
+  // Opens the inspector on a column: the one asked for, else the focused cell's, else the first.
+  const openInspector = useCallback(
+    (colId?: string) => {
+      if (!api || !Inspector) return;
+      const id = colId ?? api.getFocusedCell()?.column.getColId() ?? api.getAllDisplayedColumns()[0]?.getColId();
+      if (id) setInspecting(id);
+    },
+    [api, Inspector],
+  );
+  openRef.current = openInspector;
+
+  // ⌘I / Ctrl+I opens it while focus is in this grid.
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!Inspector) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!(MAC ? e.metaKey : e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'i') return;
+      if (!rootRef.current?.contains(e.target as Node)) return;
+      e.preventDefault();
+      openRef.current();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [Inspector]);
+
+  // Without an explicit colorScheme, follow the page: a `dark` class on <html> (shadcn's
+  // convention) also switches the grid's AG Grid theme mode.
+  useEffect(() => (colorScheme ? undefined : syncAgGridThemeMode()), [colorScheme]);
+
+  // One context value per grid. `newRow` and `exportFileName` are read from the latest props when
+  // a toolbar uses them, so changing them never re-renders the toolbars.
+  const context = useMemo<DataGridContextValue<TData>>(
+    () => ({
+      api,
+      formats,
+      layouts,
+      openInspector: Inspector ? openInspector : null,
+      newRow: () => propsRef.current.newRow?.() ?? {},
+      get exportFileName() {
+        return propsRef.current.exportFileName ?? 'export';
+      },
+    }),
+    [api, formats, layouts, Inspector, openInspector],
+  );
+
+  const hasCustom = children != null && children !== false;
+  const show = { ...visibility, custom: visibility.custom && hasCustom };
+  const anyToolbar = Object.values(show).some(Boolean);
+
+  return (
+    <DataGridContext.Provider value={context as DataGridContextValue}>
+      <div
+        ref={rootRef}
+        className={cx('wt-datagrid', colorScheme && `ag-theme-mode ${colorScheme}`, className)}
+        data-ag-theme-mode={colorScheme}
+        data-wt-grid={scope}
+        style={style}
+      >
+        {toolbarSwitcher && (
+          <ToolbarSwitcher
+            visibility={visibility}
+            available={hasCustom ? TOOLBAR_IDS : TOOLBAR_IDS.slice(0, 4)}
+            customLabel={customToolbarLabel}
+            onChange={setToolbar}
+          />
+        )}
+        {anyToolbar && (
+          <div className="wt-dg-head">
+            {show.main && <MainToolbar title={title} />}
+            {show.format && <FormatToolbar />}
+            {show.quickFilter && <QuickFilterToolbar />}
+            {show.edit && <EditToolbar />}
+            {show.custom && (
+              <Toolbar label={customToolbarLabel} id="custom">
+                {children}
+              </Toolbar>
+            )}
+          </div>
+        )}
+        <div className="wt-dg-main">
+          <div className="wt-dg-body">
+            <div ref={gridRef} className="wt-dg-grid" />
+          </div>
+          {Inspector && api && inspecting && (
+            <Suspense fallback={<div className="wt-dg-inspector-loading" aria-busy="true" />}>
+              <Inspector
+                controller={formats.layout}
+                columns={inspectorColumns(api, sync, formats)}
+                colId={inspecting}
+                onColumnChange={setInspecting}
+                onClose={() => {
+                  setInspecting(null);
+                  api.setFocusedCell(api.getFocusedCell()?.rowIndex ?? 0, inspecting);
+                }}
+              />
+            </Suspense>
+          )}
+        </div>
+      </div>
+    </DataGridContext.Provider>
+  );
+}
+
+/** Props read only when the grid is created, or only when used: changing them needs no render. */
+const READ_ONCE = new Set<keyof DataGridProps>([
+  'gridOptions',
+  'modules',
+  'licenseKey',
+  'onGridReady',
+  'newRow',
+  'exportFileName',
+  'onToolbarsChange',
+  'gridId',
+  'seed',
+  'layoutStorage',
+  'studio',
+]);
+
+/** Adds "Customize column…" to the column menu, after the app's own items. */
+function withCustomize<TData>(own: GetMainMenuItems<TData> | undefined, open: (colId: string) => void): GetMainMenuItems<TData> {
+  return (params) => {
+    const items = own ? own(params) : params.defaultItems;
+    const colId = params.column?.getColId();
+    if (!colId) return items;
+    return [...items, 'separator', { name: 'Customize column…', shortcut: MAC ? '⌘I' : 'Ctrl+I', action: () => open(colId) }];
+  };
+}
+
+/** Every column the inspector can switch to, by its own name (before any label from the layout). */
+function inspectorColumns(api: GridApi, sync: ColumnSync, formats: FormatStore): ColumnInspectorProps['columns'] {
+  return (api.getColumns() ?? []).map((c) => {
+    const id = c.getColId();
+    const def = c.getColDef();
+    const type = def.cellDataType;
+    return {
+      id,
+      name: sync.ownName(id) ?? (formats.layout.layout.columns[id]?.header?.label ? (def.field ?? id) : (api.getDisplayNameForColumn(c, 'header') ?? id)),
+      type: type === 'number' || type === 'text' || type === 'date' || type === 'boolean' ? type : undefined,
+    };
+  });
+}
+
+const sameVisibility = (a: ToolbarVisibility | undefined, b: ToolbarVisibility | undefined) =>
+  visibilityKey(a) === visibilityKey(b);
+
+function propsEqual(prev: DataGridProps, next: DataGridProps): boolean {
+  const keys = new Set([...Object.keys(prev), ...Object.keys(next)] as (keyof DataGridProps)[]);
+  for (const key of keys) {
+    if (READ_ONCE.has(key)) continue;
+    if (key === 'toolbars' ? !sameVisibility(prev.toolbars, next.toolbars) : !Object.is(prev[key], next[key])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * See {@link DataGridImpl}. Memoized: a parent re-render with an inline `gridOptions` object or
+ * callback does not re-render the toolbars, since those props are only read when needed.
+ */
+export const DataGrid = memo(DataGridImpl, propsEqual) as typeof DataGridImpl;

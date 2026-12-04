@@ -1,0 +1,31 @@
+{
+  "name": "@widgetstools/grid-config",
+  "version": "0.1.0",
+  "description": "Grid Studio's layout model: the layout schema, the typed operations that change it, and the layout controller with draft and undo. No React, no DOM.",
+  "type": "module",
+  "main": "./dist/grid-config.js",
+  "module": "./dist/grid-config.js",
+  "types": "./dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/grid-config.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "vite build && tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "publishConfig": {
+    "access": "restricted"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

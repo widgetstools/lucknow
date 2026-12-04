@@ -1,6 +1,7 @@
-# Lucknow: equity trading demo backend
+# Lucknow: equity trading demo
 
-A small but realistic equity trading backend in Java 21: market data, an order management system (OMS)
+A small but realistic equity trading backend in Java 21, plus React UI components for it (npm packages
+under the `@widgetstools` scope). The backend covers market data, an order management system (OMS)
 with pre-trade risk checks, a matching engine, live positions and P&L. Services talk over Kafka
 (Redpanda), store records in MongoDB, and Deephaven turns the event streams into live tables.
 
@@ -39,11 +40,15 @@ lucknow/
 │   ├── deephaven/app.d/     Deephaven script: live blotters, positions, P&L
 │   ├── scripts/             start.sh and stop.sh for the services
 │   └── logs/                Service logs and PIDs (created at run time, not in git)
-├── packages/                Reserved for client-side packages (empty for now)
+├── packages/                npm packages for UI components (npm workspaces, scope @widgetstools)
+│   ├── design-system/       @widgetstools/design-system: tokens, shadcn/Tailwind CSS, AG Grid themes
+│   └── datagrid/            @widgetstools/datagrid: AG Grid Enterprise in React, with toolbars
+├── package.json             npm workspace root for packages/
 └── docs/                    Architecture guide and tutorial
 ```
 
-Every backend command (`mvn`, `scripts/...`) runs from `server/`. Each Maven module follows the standard
+Every backend command (`mvn`, `scripts/...`) runs from `server/`; npm commands run from the repo root
+(see [UI packages](#ui-packages)). Each Maven module follows the standard
 layout: `src/main/java` for code, `src/test/java` for tests, all under the `com.lucknow` package.
 
 | Module (in `server/`) | What it does |
@@ -147,7 +152,37 @@ All keyed by symbol, one partition each, JSON values.
 | `orders.events` | OMS → Deephaven | `OrderEvent` (full snapshot) |
 | `executions` | OMS → Deephaven | `Execution` |
 
+## UI packages
+
+`packages/` holds the React components, one npm package each, published under the `@widgetstools`
+scope. The repo root is an npm workspace, so one install covers them all (needs Node 20.19 or later).
+
+| Package | What it is |
+|---|---|
+| [`@widgetstools/design-system`](packages/design-system/README.md) | Light and dark design tokens (OKLCH, 2px corners, Geist), compatible with shadcn/ui and Tailwind v4, plus AG Grid themes built from the same tokens |
+| [`@widgetstools/datagrid`](packages/datagrid/README.md) | A vanilla AG Grid Enterprise grid in a React component, with main, format, quick filter and edit toolbars, an optional custom toolbar, and a grid that fills the remaining space |
+
+```bash
+npm install
+```
+
+```bash
+npm run dev:design-system
+```
+
+```bash
+npm run dev:datagrid
+```
+
+```bash
+npm test
+```
+
+`npm run build`, `npm test` and `npm run typecheck` at the root run in every package.
+
 ## Tests
+
+Backend:
 
 ```bash
 cd server && mvn test

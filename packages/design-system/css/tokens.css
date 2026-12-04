@@ -1,0 +1,119 @@
+/* Generated from src/tokens.ts by scripts/build-css.ts. Do not edit; run `npm run css`. */
+
+/*
+ * Widgetstools design tokens as CSS variables. Light by default; add the `dark` class to <html>
+ * (or any element) for dark. The color names match shadcn/ui, so shadcn components work unchanged.
+ */
+/* `light` forces light inside a dark page, e.g. one panel. */
+:root,
+.light {
+  color-scheme: light;
+  --radius: 2px;
+  --radius-pill: 9999px;
+  --wt-font-sans: 'Geist Variable', 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --wt-font-mono: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --background: oklch(0.978 0.002 255);
+  --foreground: oklch(0.165 0.008 255);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.165 0.008 255);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.165 0.008 255);
+  --primary: oklch(0.74 0.122 58);
+  --primary-foreground: oklch(0.142 0.007 255);
+  --secondary: oklch(0.958 0.003 255);
+  --secondary-foreground: oklch(0.218 0.01 255);
+  --muted: oklch(0.958 0.003 255);
+  --muted-foreground: oklch(0.56 0.013 255);
+  --accent: oklch(0.958 0.003 255);
+  --accent-foreground: oklch(0.218 0.01 255);
+  --destructive: oklch(0.58 0.22 20);
+  --destructive-foreground: oklch(0.99 0.001 255);
+  --border: oklch(0.918 0.005 255);
+  --input: oklch(0.918 0.005 255);
+  --ring: oklch(0.62 0.12 54);
+  --chart-1: oklch(0.62 0.12 54);
+  --chart-2: oklch(0.66 0.16 250);
+  --chart-3: oklch(0.72 0.12 192);
+  --chart-4: oklch(0.63 0.2 298);
+  --chart-5: oklch(0.67 0.21 15);
+  --sidebar: oklch(0.99 0.001 255);
+  --sidebar-foreground: oklch(0.165 0.008 255);
+  --sidebar-primary: oklch(0.74 0.122 58);
+  --sidebar-primary-foreground: oklch(0.142 0.007 255);
+  --sidebar-accent: oklch(0.958 0.003 255);
+  --sidebar-accent-foreground: oklch(0.218 0.01 255);
+  --sidebar-border: oklch(0.918 0.005 255);
+  --sidebar-ring: oklch(0.62 0.12 54);
+  --primary-text: oklch(0.51 0.1 50);
+  --chrome: oklch(0.99 0.001 255);
+  --chrome-foreground: oklch(0.56 0.013 255);
+  --grid: oklch(1 0 0);
+  --grid-chrome: oklch(1 0 0);
+  --success: oklch(0.6 0.15 160);
+  --success-foreground: oklch(0.99 0.001 255);
+  --warning: oklch(0.84 0.16 90);
+  --warning-foreground: oklch(0.142 0.007 255);
+  --info: oklch(0.57 0.17 255);
+  --info-foreground: oklch(0.99 0.001 255);
+  --positive: oklch(0.6 0.15 160);
+  --negative: oklch(0.58 0.22 20);
+  --positive-muted: oklch(0.6 0.15 160 / 12%);
+  --negative-muted: oklch(0.58 0.22 20 / 11%);
+  --wt-shadow-sm: 0 1px 2px 0 oklch(0.2 0.02 260 / 6%);
+  --wt-shadow-md: 0 4px 12px -2px oklch(0.2 0.02 260 / 10%), 0 1px 3px oklch(0.2 0.02 260 / 6%);
+  --wt-shadow-lg: 0 16px 40px -8px oklch(0.2 0.02 260 / 18%), 0 2px 6px oklch(0.2 0.02 260 / 6%);
+}
+
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.142 0.007 255);
+  --foreground: oklch(0.958 0.003 255);
+  --card: oklch(0.218 0.01 255);
+  --card-foreground: oklch(0.958 0.003 255);
+  --popover: oklch(0.248 0.011 255);
+  --popover-foreground: oklch(0.958 0.003 255);
+  --primary: oklch(0.868 0.085 58);
+  --primary-foreground: oklch(0.142 0.007 255);
+  --secondary: oklch(0.315 0.013 255);
+  --secondary-foreground: oklch(0.958 0.003 255);
+  --muted: oklch(0.278 0.012 255);
+  --muted-foreground: oklch(0.7 0.012 255);
+  --accent: oklch(0.278 0.012 255);
+  --accent-foreground: oklch(0.958 0.003 255);
+  --destructive: oklch(0.67 0.21 15);
+  --destructive-foreground: oklch(0.99 0.001 255);
+  --border: oklch(1 0 0 / 7%);
+  --input: oklch(1 0 0 / 10%);
+  --ring: oklch(0.868 0.085 58);
+  --chart-1: oklch(0.868 0.085 58);
+  --chart-2: oklch(0.74 0.13 245);
+  --chart-3: oklch(0.8 0.12 190);
+  --chart-4: oklch(0.72 0.15 300);
+  --chart-5: oklch(0.67 0.21 15);
+  --sidebar: oklch(0.218 0.01 255);
+  --sidebar-foreground: oklch(0.958 0.003 255);
+  --sidebar-primary: oklch(0.868 0.085 58);
+  --sidebar-primary-foreground: oklch(0.142 0.007 255);
+  --sidebar-accent: oklch(0.278 0.012 255);
+  --sidebar-accent-foreground: oklch(0.958 0.003 255);
+  --sidebar-border: oklch(1 0 0 / 7%);
+  --sidebar-ring: oklch(0.868 0.085 58);
+  --primary-text: oklch(0.9 0.068 60);
+  --chrome: oklch(0.218 0.01 255);
+  --chrome-foreground: oklch(0.7 0.012 255);
+  --grid: oklch(0.218 0.01 255);
+  --grid-chrome: oklch(0.218 0.01 255);
+  --success: oklch(0.75 0.17 160);
+  --success-foreground: oklch(0.142 0.007 255);
+  --warning: oklch(0.88 0.15 95);
+  --warning-foreground: oklch(0.142 0.007 255);
+  --info: oklch(0.74 0.13 245);
+  --info-foreground: oklch(0.142 0.007 255);
+  --positive: oklch(0.75 0.17 160);
+  --negative: oklch(0.67 0.21 15);
+  --positive-muted: oklch(0.75 0.17 160 / 13%);
+  --negative-muted: oklch(0.67 0.21 15 / 14%);
+  --wt-shadow-sm: 0 1px 2px 0 oklch(0 0 0 / 40%);
+  --wt-shadow-md: 0 4px 12px -2px oklch(0 0 0 / 50%), 0 0 0 1px oklch(1 0 0 / 4%);
+  --wt-shadow-lg: 0 16px 40px -8px oklch(0 0 0 / 60%), 0 0 0 1px oklch(1 0 0 / 5%);
+}

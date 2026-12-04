@@ -1,0 +1,4 @@
+/* Geist and Geist Mono (variable), the design system's typefaces. Optional: without this file the
+   fonts fall back to the system UI font. */
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
