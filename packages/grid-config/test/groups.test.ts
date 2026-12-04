@@ -26,14 +26,14 @@ describe('column groups', () => {
       { op: 'group.rename', group: 'trade', label: 'Execution' },
       { op: 'group.style', group: 'trade', patch: { bold: true, background: 'var(--primary)' } },
       { op: 'group.setKeepTogether', group: 'trade', keepTogether: true },
-      { op: 'group.setCollapsible', group: 'trade', whenClosed: ['notional'] },
+      { op: 'group.setShow', group: 'trade', column: 'notional', show: 'open' },
     ]);
     expect(a.groups?.trade).toEqual({
       label: 'Execution',
       columns: ['qty', 'price', 'notional'],
       format: { bold: true, background: 'var(--primary)' },
       keepTogether: true,
-      whenClosed: ['notional'],
+      show: { notional: 'open' },
     });
     expect(applyOp(a, { op: 'group.rename', group: 'trade', label: 'Execution' })).toBe(a);
     expect(applyOp(a, { op: 'group.rename', group: 'nope', label: 'X' })).toBe(a);
@@ -41,20 +41,29 @@ describe('column groups', () => {
       [
         { op: 'group.style', group: 'trade', patch: { bold: null, background: null } },
         { op: 'group.setKeepTogether', group: 'trade', keepTogether: false },
-        { op: 'group.setCollapsible', group: 'trade', whenClosed: null },
+        { op: 'group.setShow', group: 'trade', column: 'notional', show: 'always' },
       ],
       a,
     );
     expect(b.groups?.trade).toEqual({ label: 'Execution', columns: ['qty', 'price', 'notional'] });
   });
 
-  it('keeps at least one child showing when closed, and only current members', () => {
-    const a = run([trade, { op: 'group.setCollapsible', group: 'trade', whenClosed: ['qty', 'price', 'notional'] }]);
-    expect(a.groups?.trade?.whenClosed).toBeUndefined();
-    const b = run([{ op: 'group.setCollapsible', group: 'trade', whenClosed: ['notional', 'side'] }], run([trade]));
-    expect(b.groups?.trade?.whenClosed).toEqual(['notional']);
-    const c = applyOp(b, { op: 'group.setChildren', group: 'trade', columns: ['qty', 'price'] });
-    expect(c.groups?.trade?.whenClosed).toBeUndefined();
+  it('shows some column in each state, only for members, and reads the old whenClosed form', () => {
+    const show = (column: string, s: 'always' | 'open' | 'closed'): Op => ({ op: 'group.setShow', group: 'trade', column, show: s });
+    const a = run([trade, show('price', 'open'), show('notional', 'closed')]);
+    expect(a.groups?.trade?.show).toEqual({ price: 'open', notional: 'closed' });
+    // Only members, and never a state with nothing showing: here Qty is all that shows while closed.
+    expect(applyOp(a, show('side', 'open'))).toBe(a);
+    const openOnly = run([trade, show('price', 'open'), show('notional', 'open')]);
+    expect(applyOp(openOnly, show('qty', 'open'))).toBe(openOnly);
+    // Without Qty, Price still shows while open and Notional while closed.
+    const b = applyOp(a, { op: 'group.setChildren', group: 'trade', columns: ['price', 'notional'] });
+    expect(b.groups?.trade?.show).toEqual({ price: 'open', notional: 'closed' });
+    // Taking Notional out leaves nothing for the closed state, so every column always shows.
+    const c = applyOp(b, { op: 'group.setChildren', group: 'trade', columns: ['price'] });
+    expect(c.groups?.trade?.show).toBeUndefined();
+    const old = { ...emptyLayout(), groups: { trade: { label: 'Trade', columns: ['qty', 'price'], whenClosed: ['price'] } } };
+    expect(parseLayout(old).groups?.trade).toEqual({ label: 'Trade', columns: ['qty', 'price'], show: { price: 'open' } });
   });
 
   it('checks group operations and layouts from outside', () => {
@@ -70,12 +79,12 @@ describe('column groups', () => {
     const c = new LayoutController({ columnName });
     c.apply(trade);
     expect(c.undoLabel).toBe('Group “Trade” made from Qty, Price and Notional');
-    c.apply({ op: 'group.setCollapsible', group: 'trade', whenClosed: ['notional'] });
-    expect(c.undoLabel).toBe('Group “Trade”: hides Notional when closed');
+    c.apply({ op: 'group.setShow', group: 'trade', column: 'notional', show: 'open' });
+    expect(c.undoLabel).toBe('Group “Trade”: Notional shows only while the group is open');
     c.apply({ op: 'group.remove', group: 'trade' });
     expect(c.undoLabel).toBe('Group “Trade” ungrouped');
     c.undo();
-    expect(c.layout.groups?.trade?.whenClosed).toEqual(['notional']);
+    expect(c.layout.groups?.trade?.show).toEqual({ notional: 'open' });
     expect(diffLayouts(emptyLayout(), c.layout, { columnName })).toEqual([
       { kind: 'added', subject: 'Group “Trade”', detail: 'Qty, Price, Notional' },
     ]);

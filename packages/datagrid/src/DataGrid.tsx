@@ -5,10 +5,12 @@ import { AllEnterpriseModule, LicenseManager } from 'ag-grid-enterprise';
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { DataGridContext, type DataGridContextValue } from './context';
-import { parseSeed, type Seed } from '@widgetstools/grid-config';
+import { groupOf, parseSeed, type LayoutController, type Seed } from '@widgetstools/grid-config';
 
 import { bindColumns, ColumnSync, ownColumnName } from './columns';
+import { ExpressionRuntime } from './expressions';
 import { FormatStore } from './format';
+import { canGroup, GROUP_ID_PREFIX, groupColumns, selectedColumns } from './groups';
 import { withSeed } from './layouts/seedGrid';
 import { LayoutSession } from './layouts/session';
 import { LayoutStore } from './layouts/store';
@@ -18,7 +20,7 @@ import { MainToolbar } from './toolbars/MainToolbar';
 import { QuickFilterToolbar } from './toolbars/QuickFilterToolbar';
 import { cx, Toolbar } from './toolbars/Toolbar';
 import { ToolbarSwitcher } from './toolbars/ToolbarSwitcher';
-import type { ColumnInspectorProps, DataGridProps, ToolbarId, ToolbarVisibility } from './types';
+import type { ColumnInspectorProps, DataGridProps, StudioRequest, ToolbarId, ToolbarVisibility } from './types';
 
 const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -78,13 +80,15 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
   });
 
   // Grid Studio: the column inspector, loaded the first time it opens.
-  const [sync] = useState(() => new ColumnSync((id) => formats.layout.layout.columns[id], formats, () => formats.layout.layout.groups));
+  const [expressions] = useState(() => new ExpressionRuntime(() => formats.layout.layout));
+  const [sync] = useState(() => new ColumnSync((id) => formats.layout.layout.columns[id], formats, () => formats.layout.layout.groups, expressions));
   const [Inspector] = useState(() => {
     const load = props.studio;
     return load ? lazy(() => load().then((m) => ({ default: m.ColumnInspector }))) : null;
   });
   const [inspecting, setInspecting] = useState<string | null>(null);
-  const openRef = useRef<(colId?: string) => void>(() => {});
+  const [request, setRequest] = useState<StudioRequest>({});
+  const openRef = useRef<(colId?: string, request?: StudioRequest) => void>(() => {});
 
   // Latest props, read when they are needed rather than pushed anywhere.
   const propsRef = useRef(props);
@@ -113,7 +117,7 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
     const options = withDefaults<TData>(withSeed(p.gridOptions ?? {}, seed, p.gridId));
     // The layout's column settings go in with the column definitions, so the grid starts with them.
     if (options.columnDefs) options.columnDefs = sync.layoutDefs(options.columnDefs);
-    if (p.studio) options.getMainMenuItems = withCustomize(options.getMainMenuItems, (id) => openRef.current(id));
+    options.getMainMenuItems = withStudioItems(options.getMainMenuItems, formats.layout, p.studio ? (id, r) => openRef.current(id, r) : null);
     const created = createGrid<TData>(el, options, {
       modules: p.modules ?? [AllEnterpriseModule],
     });
@@ -123,23 +127,28 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
       return column ? (created.getDisplayNameForColumn(column, 'header') ?? undefined) : undefined;
     };
     const unbindColumns = bindColumns(created, formats, sync);
+    const detachExpressions = expressions.attach(created, el, formats.subscribe);
     const detachLayouts = layouts?.attach(created);
     setApi(created);
     p.onGridReady?.(created);
     return () => {
       detachLayouts?.();
+      detachExpressions();
       unbindColumns();
       setApi(null);
       created.destroy();
     };
-  }, [formats, layouts, seed, sync]);
+  }, [formats, layouts, seed, sync, expressions]);
 
   // Opens the inspector on a column: the one asked for, else the focused cell's, else the first.
+  // The request opens a group or the column list; without one it shows the column.
   const openInspector = useCallback(
-    (colId?: string) => {
+    (colId?: string, next?: StudioRequest) => {
       if (!api || !Inspector) return;
       const id = colId ?? api.getFocusedCell()?.column.getColId() ?? api.getAllDisplayedColumns()[0]?.getColId();
-      if (id) setInspecting(id);
+      if (!id) return;
+      setInspecting(id);
+      setRequest(next ?? {});
     },
     [api, Inspector],
   );
@@ -248,6 +257,8 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
                 controller={formats.layout}
                 columns={inspectorColumns(api, sync)}
                 colId={inspecting}
+                request={request}
+                expressions={expressions}
                 onColumnChange={setInspecting}
                 onColumnState={(colId, patch) => api.applyColumnState({ state: [{ colId, ...patch }] })}
                 onClose={() => {
@@ -278,13 +289,56 @@ const READ_ONCE = new Set<keyof DataGridProps>([
   'studio',
 ]);
 
-/** Adds "Customize column…" to the column menu, after the app's own items. */
-function withCustomize<TData>(own: GetMainMenuItems<TData> | undefined, open: (colId: string) => void): GetMainMenuItems<TData> {
+type MenuItems<TData> = ReturnType<GetMainMenuItems<TData>>;
+
+/**
+ * Adds column groups and Grid Studio to the column menu, after the app's own items: group the
+ * selected columns (or pick them in the column list), customize or ungroup the column's group, and
+ * "Customize column…"; on a group header (right-click), customize or ungroup that group. Dragging a
+ * column onto another still only moves it.
+ */
+function withStudioItems<TData>(
+  own: GetMainMenuItems<TData> | undefined,
+  layout: LayoutController,
+  open: ((colId: string, request?: StudioRequest) => void) | null,
+): GetMainMenuItems<TData> {
   return (params) => {
     const items = own ? own(params) : params.defaultItems;
+    // A group header the layout made: customize or ungroup it.
+    const groupId = params.columnGroup?.getGroupId();
+    if (groupId?.startsWith(GROUP_ID_PREFIX)) {
+      const group = groupId.slice(GROUP_ID_PREFIX.length);
+      const first = params.columnGroup!.getLeafColumns()[0]?.getColId();
+      const added: MenuItems<TData> = [{ name: 'Ungroup', action: () => layout.apply({ op: 'group.remove', group }) }];
+      if (open && first) added.unshift({ name: 'Customize group…', action: () => open(first, { group }) });
+      return [...items, ...(items.length ? ['separator' as const] : []), ...added];
+    }
     const colId = params.column?.getColId();
     if (!colId) return items;
-    return [...items, 'separator', { name: 'Customize column…', shortcut: MAC ? '⌘I' : 'Ctrl+I', action: () => open(colId) }];
+    const added: MenuItems<TData> = [];
+    const selected = selectedColumns(params.api).map((c) => c.getColId());
+    if (selected.includes(colId) && canGroup(layout.layout, selected)) {
+      added.push({
+        name: `Group ${selected.length} selected columns`,
+        action: () => {
+          const group = groupColumns(layout, selected);
+          open?.(colId, { group });
+        },
+      });
+    } else if (open) {
+      added.push({ name: 'Group columns…', action: () => open(colId, { list: true, pick: [colId] }) });
+    }
+    const group = groupOf(layout.layout, colId);
+    const label = group && layout.layout.groups![group]!.label;
+    if (group && open) added.push({ name: `Customize group “${label}”…`, action: () => open(colId, { group }) });
+    if (group) added.push({ name: `Ungroup “${label}”`, action: () => layout.apply({ op: 'group.remove', group }) });
+    if (open) {
+      added.push({ name: 'Customize column…', shortcut: MAC ? '⌘I' : 'Ctrl+I', action: () => open(colId) });
+      if (layout.layout.calculated?.[colId]) added.push({ name: 'Edit formula…', action: () => open(colId, { section: 'calculated', item: colId }) });
+      added.push({ name: 'Add calculated column…', action: () => open(colId, { section: 'calculated', after: colId }) });
+      added.push({ name: 'Rules…', action: () => open(colId, { section: 'rules' }) });
+    }
+    return added.length ? [...items, 'separator', ...added] : items;
   };
 }
 

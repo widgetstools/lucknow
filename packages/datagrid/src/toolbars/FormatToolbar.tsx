@@ -12,6 +12,7 @@ import {
   type TextFormat,
 } from '../format';
 import { autoFormat, BORDERS, FILL_COLORS, FONT_SIZES, NUMBER_STYLES, TEMPLATES, TEXT_COLORS, type Swatch } from '../formatPresets';
+import { canGroup, groupColumns, selectedColumns } from '../groups';
 import { Icons } from '../icons';
 import { useGridState } from '../useGridState';
 import { MenuItem, MenuLabel, MenuSeparator, ToolbarMenu } from './Menu';
@@ -36,20 +37,6 @@ function isNumeric(api: GridApi, column: Column): boolean {
   if (type === 'numericColumn' || (Array.isArray(type) && type.includes('numericColumn'))) return true;
   const node = api.getDisplayedRowAtIndex(0);
   return !!node && typeof api.getCellValue({ rowNode: node, colKey: column }) === 'number';
-}
-
-/**
- * The columns the toolbar formats: those of the selected cell ranges, in display order, or else the
- * column of the focused cell. Columns no longer in the grid don't count.
- */
-function readTargets(api: GridApi): Column[] {
-  const ranged = new Set<Column>();
-  for (const range of api.getCellRanges() ?? []) range.columns.forEach((c) => ranged.add(c));
-  if (ranged.size) {
-    return api.getAllDisplayedColumns().filter((c) => ranged.has(c));
-  }
-  const focused = api.getFocusedCell()?.column ?? null;
-  return focused && api.getColumn(focused.getColId()) ? [focused] : [];
 }
 
 /** A toolbar control showing an icon with a color bar under it, as in spreadsheet apps. */
@@ -126,8 +113,8 @@ function UndoNotice({ label, onUndo, onClose }: { label: string; onUndo: () => v
  * columns for number formats; nothing here renders the grid.
  */
 export const FormatToolbar = memo(function FormatToolbar() {
-  const { api, formats } = useDataGrid();
-  const columns = useGridState(api, ['cellFocused', 'cellSelectionChanged', 'displayedColumnsChanged'], readTargets, [] as Column[]);
+  const { api, formats, openInspector } = useDataGrid();
+  const columns = useGridState(api, ['cellFocused', 'cellSelectionChanged', 'displayedColumnsChanged'], selectedColumns, [] as Column[]);
   useSyncExternalStore(formats.subscribe, formats.getVersion);
   const [target, setTarget] = useState<Target>('cells');
   // The format picked up by the format painter, waiting for the next column.
@@ -399,6 +386,23 @@ export const FormatToolbar = memo(function FormatToolbar() {
               pressed={!!format.signColors}
               disabled={numbersOff}
               onClick={() => setNumber({ signColors: !format.signColors })}
+            />
+            <ToolbarButton
+              label="Group"
+              showLabel={false}
+              title={
+                canGroup(history.layout, ids)
+                  ? `Group ${listOf(ids)} under one header`
+                  : ids.length > 1
+                    ? 'These columns are already a group'
+                    : 'Select cells in two or more columns to group them'
+              }
+              icon={<Icons.group />}
+              disabled={!canGroup(history.layout, ids)}
+              onClick={() => {
+                const group = groupColumns(history, ids);
+                openInspector?.(ids[0], { group });
+              }}
             />
             <ToolbarButton
               label="Column"

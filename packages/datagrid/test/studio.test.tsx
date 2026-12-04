@@ -1,4 +1,4 @@
-import type { GridApi } from 'ag-grid-community';
+import type { ColDef, GridApi } from 'ag-grid-community';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -20,13 +20,13 @@ const studio = async (): Promise<StudioModule> => ({
   },
 });
 
-async function boot() {
+async function boot(columnDefs: ColDef<Row>[] = [{ field: 'price', headerName: 'Price', cellDataType: 'number' }]) {
   let api!: GridApi<Row>;
   render(
     <div style={{ height: 300 }}>
       <DataGrid<Row>
         studio={studio}
-        gridOptions={{ rowData: [{ id: 1, price: -5 }], columnDefs: [{ field: 'price', headerName: 'Price', cellDataType: 'number' }] }}
+        gridOptions={{ rowData: [{ id: 1, price: -5 }], columnDefs }}
         onGridReady={(a) => (api = a)}
       />
     </div>,
@@ -43,15 +43,56 @@ describe('Grid Studio', () => {
     expect(last?.columns).toEqual([{ id: 'price', name: 'Price', type: 'number', hidden: false, pinned: null, width: 200 }]);
   });
 
-  it('adds Customize column… to the column menu', async () => {
+  it('adds Customize column…, Add calculated column… and Rules… to the column menu', async () => {
     const api = await boot();
     const getItems = api().getGridOption('getMainMenuItems')!;
     const column = api().getColumn('price')!;
-    const items = getItems({ column, defaultItems: ['autoSizeThis'] } as never);
-    const item = items.at(-1) as { name: string; action: () => void };
-    expect(item.name).toBe('Customize column…');
-    act(() => item.action());
+    const items = (getItems({ api: api(), column, defaultItems: ['autoSizeThis'] } as never) as { name: string; action: () => void }[]).slice(-3);
+    expect(items.map((i) => i.name)).toEqual(['Customize column…', 'Add calculated column…', 'Rules…']);
+    act(() => items[0]!.action());
     expect(await screen.findByRole('complementary', { name: 'Customize Price' })).toBeTruthy();
+    act(() => items[1]!.action());
+    expect(last?.request).toEqual({ section: 'calculated', after: 'price' });
+    act(() => items[2]!.action());
+    expect(last?.request).toEqual({ section: 'rules' });
+    expect(last?.expressions).toBeTruthy();
+  });
+
+  it('groups selected columns from the format toolbar and the column menu; dragging still only moves', async () => {
+    const api = await boot([{ field: 'id', headerName: 'Id' }, { field: 'price', headerName: 'Price' }]);
+    type Item = { name: string; action: () => void };
+    const menu = (colId: string) =>
+      (api().getGridOption('getMainMenuItems')!({ api: api(), column: api().getColumn(colId)!, defaultItems: [] } as never) as (Item | string)[])
+        .filter((i): i is Item => typeof i === 'object');
+    const names = (colId: string) => menu(colId).map((i) => i.name);
+    const group = screen.getByRole('button', { name: 'Group' }) as HTMLButtonElement;
+
+    // One column: the menu offers the column list, ready to pick more.
+    expect(group.disabled).toBe(true);
+    expect(names('price')).toEqual(['Group columns…', 'Customize column…', 'Add calculated column…', 'Rules…']);
+    act(() => menu('price')[0]!.action());
+    await screen.findByRole('complementary');
+    expect(last?.request).toEqual({ list: true, pick: ['price'] });
+
+    // Cells across both columns: the toolbar groups them and opens the group.
+    act(() => void api().addCellRange({ rowStartIndex: 0, rowEndIndex: 0, columns: ['id', 'price'] }));
+    await waitFor(() => expect(group.disabled).toBe(false));
+    expect(group.title).toBe('Group Id and Price under one header');
+    expect(names('id')[0]).toBe('Group 2 selected columns');
+    fireEvent.click(group);
+    expect(last?.controller.layout.groups).toEqual({ 'group-1': { label: 'Group 1', columns: ['id', 'price'] } });
+    expect(last?.request).toEqual({ group: 'group-1' });
+
+    // Already a group: nothing to group, but it can be customized or ungrouped.
+    await waitFor(() => expect(group.disabled).toBe(true));
+    expect(names('id')).toEqual(['Group columns…', 'Customize group “Group 1”…', 'Ungroup “Group 1”', 'Customize column…', 'Add calculated column…', 'Rules…']);
+    act(() => menu('id')[2]!.action());
+    expect(last?.controller.layout.groups).toBeUndefined();
+
+    // Moving a column (what dragging one onto another does) never groups.
+    act(() => api().moveColumns(['price'], 0));
+    expect(last?.controller.layout.groups).toBeUndefined();
+    expect(api().getColumnDefs()!.every((d) => !('children' in d))).toBe(true);
   });
 
   it('applies header labels and cell parts from the layout, and keeps the column’s own name', async () => {

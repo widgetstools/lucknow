@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { parse } from './expr/syntax';
 import { columnFormatSchema, textFormatSchema, type ColumnFormat, type TextFormat } from './format';
 
 export const LAYOUT_SCHEMA_VERSION = 1;
@@ -72,8 +73,49 @@ export interface GroupLayout {
   format?: TextFormat;
   /** Children stay side by side: none can be dragged out of the group. */
   keepTogether?: boolean;
-  /** Children hidden while the group is closed. Set, the group gets an open/close button. */
-  whenClosed?: string[];
+  /**
+   * When a member shows: only while the group is open, or only while it is closed (a summary, say).
+   * Members not listed always show. Any entry gives the group an open/close button; at least one
+   * member shows in each state.
+   */
+  show?: Readonly<Record<string, GroupShow>>;
+}
+
+/** When a grouped column shows: always, only while its group is open, or only while it is closed. */
+export type GroupShow = 'open' | 'closed';
+export const GROUP_SHOWS = ['always', 'open', 'closed'] as const;
+
+/**
+ * A column computed from others by an expression. It sorts, filters, groups and formats like any
+ * column: its look lives in `columns[id]` as for the rest.
+ */
+export interface CalculatedColumn {
+  /** Header name, and the name other expressions use: [Book share]. */
+  name: string;
+  expression: string;
+  /** Placed after this column when first added; the user can move it after. */
+  after?: string;
+}
+
+/** Where a rule's style goes: matching cells of some columns, whole rows, or headers. */
+export type RuleTarget = 'cells' | 'row' | 'header';
+
+/**
+ * A conditional style. Rules are checked top to bottom: an earlier rule's style wins where two
+ * match, and `stop` keeps later rules off whatever this one matches.
+ */
+export interface Rule {
+  id: string;
+  name: string;
+  target: RuleTarget;
+  /** The columns styled, for cells and header rules. */
+  columns?: string[];
+  /** A condition: [Notional] >= 1000000 AND [Side] = "SELL". Header rules can't read a row. */
+  when: string;
+  style: TextFormat;
+  /** Switched off: kept, not applied. */
+  off?: true;
+  stop?: true;
 }
 
 /**
@@ -87,6 +129,10 @@ export interface Layout {
   columns: Readonly<Record<string, ColumnLayout>>;
   /** Column groups, keyed by group id, in the order they were made. */
   groups?: Readonly<Record<string, GroupLayout>>;
+  /** Calculated columns, keyed by their column id. */
+  calculated?: Readonly<Record<string, CalculatedColumn>>;
+  /** Conditional styles, in the order they are checked. */
+  rules?: readonly Rule[];
   /** Column arrangement, sort, filters and grouping, captured when the layout is saved. */
   state?: LayoutGridState;
 }
@@ -124,18 +170,63 @@ export const columnLayoutSchema: z.ZodType<ColumnLayout> = z.strictObject({
 export const groupIdSchema = z.string().regex(/^[\w-]{1,64}$/, 'Letters, digits, - and _ only');
 const groupColumnsSchema = z.array(colIdSchema).min(1).max(1000).refine((c) => new Set(c).size === c.length, 'Each column once');
 
-export const groupLayoutSchema: z.ZodType<GroupLayout> = z.strictObject({
-  label: z.string().min(1).max(100),
-  columns: groupColumnsSchema,
-  format: textFormatSchema.optional(),
-  keepTogether: z.literal(true).optional(),
-  whenClosed: groupColumnsSchema.optional(),
+export const groupLayoutSchema: z.ZodType<GroupLayout> = z.preprocess(
+  // Layouts saved before `show` listed the columns hidden while closed as `whenClosed`.
+  (v) => {
+    if (!v || typeof v !== 'object' || !('whenClosed' in v)) return v;
+    const { whenClosed, ...rest } = v as { whenClosed?: unknown };
+    return Array.isArray(whenClosed) ? { ...rest, show: Object.fromEntries(whenClosed.map((c) => [c, 'open'])) } : v;
+  },
+  z.strictObject({
+    label: z.string().min(1).max(100),
+    columns: groupColumnsSchema,
+    format: textFormatSchema.optional(),
+    keepTogether: z.literal(true).optional(),
+    show: z.record(colIdSchema, z.enum(['open', 'closed'])).optional(),
+  }),
+) as z.ZodType<GroupLayout>;
+
+/** An expression that parses; types are checked against the grid's columns where it runs. */
+export const expressionSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(4000)
+  .superRefine((src, ctx) => {
+    try {
+      parse(src);
+    } catch (e) {
+      ctx.addIssue({ code: 'custom', message: e instanceof Error ? e.message : 'Not an expression' });
+    }
+  });
+
+export const calculatedColumnSchema: z.ZodType<CalculatedColumn> = z.strictObject({
+  name: z.string().trim().min(1).max(100),
+  expression: expressionSchema,
+  after: colIdSchema.optional(),
+});
+
+export const ruleSchema: z.ZodType<Rule> = z.strictObject({
+  id: groupIdSchema,
+  name: z.string().trim().min(1).max(100),
+  target: z.enum(['cells', 'row', 'header']),
+  columns: z.array(colIdSchema).max(1000).optional(),
+  when: expressionSchema,
+  style: textFormatSchema,
+  off: z.literal(true).optional(),
+  stop: z.literal(true).optional(),
 });
 
 export const layoutSchema: z.ZodType<Layout> = z.strictObject({
   schemaVersion: z.literal(LAYOUT_SCHEMA_VERSION),
   columns: z.record(colIdSchema, columnLayoutSchema),
   groups: z.record(groupIdSchema, groupLayoutSchema).optional(),
+  calculated: z.record(groupIdSchema, calculatedColumnSchema).optional(),
+  rules: z
+    .array(ruleSchema)
+    .max(500)
+    .refine((r) => new Set(r.map((x) => x.id)).size === r.length, 'Each rule id once')
+    .optional(),
   state: z
     .strictObject(Object.fromEntries(LAYOUT_STATE_KEYS.map((k) => [k, z.json().optional()])) as Record<LayoutStateKey, z.ZodOptional<z.ZodJSONSchema>>)
     .optional(),
@@ -192,6 +283,13 @@ export function withGroup(layout: Layout, id: string, group: GroupLayout | undef
   }
   const { groups: _old, ...rest } = layout;
   return Object.keys(groups).length ? { ...rest, groups } : rest;
+}
+
+/** The first free `group-N` id, with its `Group N` label, for a new group. */
+export function nextGroup(layout: Layout): { id: string; label: string } {
+  let n = Object.keys(layout.groups ?? {}).length + 1;
+  while (layout.groups?.[`group-${n}`]) n++;
+  return { id: `group-${n}`, label: `Group ${n}` };
 }
 
 /** The id of the group a column belongs to, if any. */

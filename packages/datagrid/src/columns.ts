@@ -30,6 +30,7 @@ import {
   type FormatStore,
   type InlineStyle,
 } from './format';
+import type { ExpressionRuntime } from './expressions';
 import { groupDefs, same } from './groups';
 
 /** Lucide paths (24×24, stroked) for the header icons a layout may name. */
@@ -209,6 +210,7 @@ export class ColumnSync {
     private readonly columnOf: (colId: string) => ColumnLayout | undefined,
     private readonly store?: FormatStore,
     private readonly groupsOf?: () => Layout['groups'],
+    private readonly expressions?: ExpressionRuntime,
   ) {
     this.renderer = makePartsRenderer((id) => columnOf(id)?.cells?.parts);
   }
@@ -268,10 +270,12 @@ export class ColumnSync {
       }
     }
     // A class rule, not cellClass: the grid removes a rule's class when the rule turns false.
-    if (this.styled.has(id)) {
+    const rules = this.expressions?.cellRulesFor(id);
+    if (this.styled.has(id) || rules) {
       want.cellClassRules = {
         ...own.cellClassRules,
-        'wt-dg-bordered': this.callback(`cr:${id}`, null, () => () => cellClassesOf(this.format(id)).includes('wt-dg-bordered')),
+        ...(this.styled.has(id) && { 'wt-dg-bordered': this.callback(`cr:${id}`, null, () => () => cellClassesOf(this.format(id)).includes('wt-dg-bordered')) }),
+        ...rules,
       };
     }
 
@@ -319,9 +323,10 @@ export class ColumnSync {
     return out;
   }
 
-  /** The grid's definitions as the layout wants them: its groups, then each column's settings. */
+  /** The grid's definitions as the layout wants them: its calculated columns and groups, then each column's settings. */
   layoutDefs<TData>(list: (ColDef<TData> | ColGroupDef<TData>)[]): (ColDef<TData> | ColGroupDef<TData>)[] {
-    return this.defs(this.groupsOf ? groupDefs(list, this.groupsOf()) : list);
+    const all = this.expressions ? this.expressions.calcDefs(list) : list;
+    return this.defs(this.groupsOf ? groupDefs(all, this.groupsOf()) : all);
   }
 
   /** Every definition in a list (groups included), or the same list when nothing changes. */

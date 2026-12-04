@@ -21,6 +21,8 @@ import {
   ArrowLeft,
   Braces,
   Clock,
+  Paintbrush,
+  Sigma,
   DollarSign,
   Flag,
   Hash,
@@ -39,6 +41,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
+import { CalculatedEditor } from './CalculatedEditor';
 import { ColumnTree } from './ColumnTree';
 import { TextRow, TextSections } from './composites/editor-fields';
 import { FieldRow, Section } from './composites/field-row';
@@ -47,7 +50,8 @@ import { Stepper } from './composites/stepper';
 import { EditorFooter, EditorHeader, StudioShell } from './composites/studio-shell';
 import { GroupEditor } from './GroupEditor';
 import { columnChanges, type ColumnChange } from './lib/changes';
-import type { ColumnStatePatch, InspectorColumn } from './types';
+import { RuleEditor, RuleList } from './RulesPanel';
+import type { ColumnStatePatch, InspectorColumn, StudioExpressions, StudioRequest } from './types';
 import { Button } from './ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
@@ -70,7 +74,16 @@ export interface ColumnInspectorProps {
   onClose: () => void;
   /** Shows, hides, pins or sizes a column. Without it the column list shows names only. */
   onColumnState?: (colId: string, patch: ColumnStatePatch) => void;
+  /** Opens a group's editor or the column list, e.g. from the column menu or the format toolbar. */
+  request?: StudioRequest;
+  /** Checks and previews expressions; without it there are no rules or calculated columns. */
+  expressions?: StudioExpressions;
 }
+
+/** Rules, or a calculated column (an id, or null for a new one placed after `after`). */
+type Place = { kind: 'rules'; id: string | null } | { kind: 'calculated'; id: string | null; after?: string } | null;
+const sectionOf = (r: StudioRequest | undefined): Place =>
+  r?.section === 'rules' ? { kind: 'rules', id: r.item ?? null } : r?.section === 'calculated' ? { kind: 'calculated', id: r.item ?? null, after: r.after } : null;
 
 const HEADER_PART_LABELS: Record<HeaderPart, string> = {
   label: 'Label and icon',
@@ -108,10 +121,19 @@ type View = 'cells' | 'header' | 'json';
  * columns. Every control is one layout operation, applied at once, so ⌘Z undoes it and Save in the
  * layout menu keeps it; showing, pinning and sizing are grid state, saved with the layout too.
  */
-export function ColumnInspector({ controller, columns, colId, onColumnChange, onClose, onColumnState }: ColumnInspectorProps) {
+export function ColumnInspector({ controller, columns, colId, onColumnChange, onClose, onColumnState, request, expressions }: ColumnInspectorProps) {
   useSyncExternalStore(controller.subscribe, () => controller.version);
-  const [listOpen, setListOpen] = useState(false);
-  const [groupId, setGroupId] = useState<string | null>(null);
+  const [listOpen, setListOpen] = useState(!!request?.list);
+  const [groupId, setGroupId] = useState<string | null>(request?.group ?? null);
+  const [section, setSection] = useState<Place>(() => (expressions ? sectionOf(request) : null));
+  // A later request while open: show what it asks for.
+  useEffect(() => {
+    if (!request) return;
+    if (request.list) setListOpen(true);
+    setGroupId(request.group ?? null);
+    setSection(expressions ? sectionOf(request) : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request]);
   const editingGroup = groupId != null && !!controller.layout.groups?.[groupId];
   const column = columns.find((c) => c.id === colId) ?? {
     id: colId,
@@ -131,8 +153,44 @@ export function ColumnInspector({ controller, columns, colId, onColumnChange, on
   };
   const selectColumn = (id: string) => {
     setGroupId(null);
+    setSection(null);
     onColumnChange(id);
   };
+  const toColumns = () => setSection(null);
+
+  if (section && expressions) {
+    const rules = controller.layout.rules ?? [];
+    const rule = section.kind === 'rules' ? (rules.find((r) => r.id === section.id) ?? rules[0]) : undefined;
+    return (
+      <TooltipProvider delayDuration={400}>
+        <StudioShell
+          label={section.kind === 'rules' ? 'Rules' : section.id ? 'Edit calculated column' : 'Add calculated column'}
+          description={`Changes apply to the grid as you make them. Undo with ${MAC ? '⌘Z' : 'Ctrl+Z'}.`}
+          onClose={onClose}
+          onKeyDown={onKeyDown}
+          list={section.kind === 'rules' && <RuleList controller={controller} expressions={expressions} selected={rule?.id ?? null} onSelect={(id) => setSection({ kind: 'rules', id })} />}
+        >
+          {section.kind === 'calculated' ? (
+            <CalculatedEditor
+              key={section.id ?? 'new'}
+              controller={controller}
+              id={section.id}
+              after={section.after}
+              columns={columns}
+              expressions={expressions}
+              onDone={selectColumn}
+              onBack={toColumns}
+              onClose={onClose}
+            />
+          ) : rule ? (
+            <RuleEditor key={rule.id} controller={controller} rule={rule} columns={columns} expressions={expressions} onBack={toColumns} onClose={onClose} />
+          ) : (
+            <div className="flex flex-1 items-center justify-center p-6 text-xs text-muted-foreground">Add a rule to edit it here.</div>
+          )}
+        </StudioShell>
+      </TooltipProvider>
+    );
+  }
   const listToggle = (
     <Button variant="ghost" size="icon" aria-label="All columns" aria-pressed={listOpen} title="All columns and groups" onClick={() => setListOpen((o) => !o)}>
       <ListTree />
@@ -152,6 +210,7 @@ export function ColumnInspector({ controller, columns, colId, onColumnChange, on
               controller={controller}
               columns={columns}
               selected={editingGroup ? { kind: 'group', id: groupId! } : { kind: 'column', id: colId }}
+              pick={request?.pick}
               onSelect={(s) => (s.kind === 'group' ? setGroupId(s.id) : selectColumn(s.id))}
               onColumnState={onColumnState}
             />
@@ -161,7 +220,7 @@ export function ColumnInspector({ controller, columns, colId, onColumnChange, on
         {editingGroup ? (
           <GroupEditor controller={controller} groupId={groupId!} columns={columns} onSelectColumn={selectColumn} onClose={onClose} />
         ) : (
-          <ColumnEditor controller={controller} columns={columns} column={column} onColumnChange={selectColumn} onClose={onClose} listToggle={listToggle} />
+          <ColumnEditor controller={controller} columns={columns} column={column} onColumnChange={selectColumn} onClose={onClose} listToggle={listToggle} onSection={expressions && setSection} />
         )}
       </StudioShell>
     </TooltipProvider>
@@ -175,6 +234,7 @@ function ColumnEditor({
   onColumnChange,
   onClose,
   listToggle,
+  onSection,
 }: {
   controller: LayoutController;
   columns: readonly InspectorColumn[];
@@ -182,6 +242,7 @@ function ColumnEditor({
   onColumnChange: (colId: string) => void;
   onClose: () => void;
   listToggle: React.ReactNode;
+  onSection?: (s: Place) => void;
 }) {
   const colId = column.id;
   const [view, setView] = useState<View>('cells');
@@ -235,6 +296,22 @@ function ColumnEditor({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            {onSection && (
+              <>
+                {controller.layout.calculated?.[colId] && (
+                  <DropdownMenuItem onSelect={() => onSection({ kind: 'calculated', id: colId })}>
+                    <Sigma /> Edit formula…
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem onSelect={() => onSection({ kind: 'calculated', id: null, after: colId })}>
+                  <Sigma /> Add calculated column…
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => onSection({ kind: 'rules', id: null })}>
+                  <Paintbrush /> Rules…
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            )}
             <DropdownMenuItem onSelect={() => setView('json')}>
               <Braces /> Edit as JSON
             </DropdownMenuItem>

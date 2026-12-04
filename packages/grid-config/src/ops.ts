@@ -15,7 +15,12 @@ import {
   cellPartsSchema,
   colIdSchema,
   columnLayoutSchema,
+  GROUP_SHOWS,
+  expressionSchema,
   groupIdSchema,
+  ruleSchema,
+  type CalculatedColumn,
+  type Rule,
   headerPatchSchema,
   withColumn,
   withGroup,
@@ -31,6 +36,8 @@ import {
 export interface ExplainContext {
   columnName?: (colId: string) => string | undefined;
   groupName?: (groupId: string) => string | undefined;
+  ruleName?: (ruleId: string) => string | undefined;
+  calcName?: (calcId: string) => string | undefined;
 }
 
 /**
@@ -317,11 +324,17 @@ function release(layout: Layout, colIds: readonly string[], keep?: string): Layo
   }, layout);
 }
 
-/** Keeps `whenClosed` to current members, and at least one child showing; unset when empty. */
+/** Whether some member shows while the group is open, and some while it is closed. */
+export function groupShowsValid(g: Pick<GroupLayout, 'columns' | 'show'>): boolean {
+  return g.columns.some((c) => g.show?.[c] !== 'closed') && g.columns.some((c) => g.show?.[c] !== 'open');
+}
+
+/** Keeps `show` to current members; when a state would show nothing, every member always shows. */
 function settle(g: GroupLayout): GroupLayout {
-  const hidden = g.whenClosed?.filter((c) => g.columns.includes(c));
-  const { whenClosed: _w, ...rest } = g;
-  return hidden?.length && hidden.length < g.columns.length ? { ...rest, whenClosed: hidden } : rest;
+  const entries = Object.entries(g.show ?? {}).filter(([c]) => g.columns.includes(c));
+  const { show: _s, ...rest } = g;
+  const next = entries.length ? { ...rest, show: Object.fromEntries(entries) } : rest;
+  return groupShowsValid(next) ? next : rest;
 }
 
 /** Applies a change to an existing group; the same layout when there is no such group or no change. */
@@ -384,13 +397,22 @@ export const groupSetChildren = defineOp(
   },
 );
 
-export const groupSetCollapsible = defineOp(
-  'group.setCollapsible',
-  { group, whenClosed: members.nullable() },
+const SHOW_WORDS = { always: 'always shows', open: 'shows only while the group is open', closed: 'shows only while the group is closed' } as const;
+
+/** When one member shows. Refused (the same layout) when a state would show no column. */
+export const groupSetShow = defineOp(
+  'group.setShow',
+  { group, column: colIdSchema, show: z.enum(GROUP_SHOWS) },
   {
-    apply: (layout, op) => editGroup(layout, op.group, (g) => ({ ...g, whenClosed: op.whenClosed ?? undefined })),
-    explain: (op, ctx) =>
-      `${groupLabel(op.group, ctx)}: ${op.whenClosed?.length ? `hides ${columnList(op.whenClosed, ctx)} when closed` : 'not collapsible'}`,
+    apply: (layout, op) => {
+      const g = layout.groups?.[op.group];
+      if (!g?.columns.includes(op.column)) return layout;
+      const { [op.column]: _old, ...others } = g.show ?? {};
+      const show = op.show === 'always' ? others : { ...others, [op.column]: op.show };
+      if (!groupShowsValid({ columns: g.columns, show })) return layout;
+      return editGroup(layout, op.group, ({ show: _s, ...rest }) => (Object.keys(show).length ? { ...rest, show } : rest));
+    },
+    explain: (op, ctx) => `${groupLabel(op.group, ctx)}: ${columnList([op.column], ctx)} ${SHOW_WORDS[op.show]}`,
   },
 );
 
@@ -416,7 +438,158 @@ export const groupRemove = defineOp(
   },
 );
 
-/** Every operation the layout understands. Later phases add rules, calculated columns and more. */
+/* ───────────── Calculated columns ───────────── */
+
+function withCalculated(layout: Layout, id: string, calc: CalculatedColumn | undefined): Layout {
+  const all = { ...layout.calculated };
+  if (calc) all[id] = calc;
+  else delete all[id];
+  const { calculated: _c, ...rest } = layout;
+  return Object.keys(all).length ? { ...rest, calculated: all } : rest;
+}
+
+const calcWords = (id: string, ctx: ExplainContext) => `calculated column “${ctx.calcName?.(id) ?? id}”`;
+
+export const calcAdd = defineOp(
+  'calc.add',
+  { id: group, name: label, expression: expressionSchema, after: colIdSchema.optional() },
+  {
+    apply: (layout, { op: _op, id, ...calc }) => (layout.calculated?.[id] || layout.columns[id] ? layout : withCalculated(layout, id, calc)),
+    explain: (op) => `calculated column “${op.name}” added`,
+  },
+);
+
+export const calcUpdate = defineOp(
+  'calc.update',
+  { id: group, name: label.optional(), expression: expressionSchema.optional() },
+  {
+    apply: (layout, { op: _op, id, ...patch }) => {
+      const calc = layout.calculated?.[id];
+      if (!calc) return layout;
+      const next = { ...calc, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) };
+      return sameJson(calc, next) ? layout : withCalculated(layout, id, next);
+    },
+    explain: (op, ctx) => `${op.name ? `calculated column “${op.name}”` : calcWords(op.id, ctx)}: ${[op.name && 'renamed', op.expression && 'new formula'].filter(Boolean).join(', ') || 'unchanged'}`,
+  },
+);
+
+export const calcRemove = defineOp(
+  'calc.remove',
+  { id: group },
+  {
+    // The column's look and its place in a group go with it.
+    apply: (layout, op) => (layout.calculated?.[op.id] ? withColumn(release(withCalculated(layout, op.id, undefined), [op.id]), op.id, undefined) : layout),
+    explain: (op, ctx) => `${calcWords(op.id, ctx)} removed`,
+  },
+);
+
+/* ───────────── Rules ───────────── */
+
+function withRules(layout: Layout, rules: readonly Rule[]): Layout {
+  const { rules: _r, ...rest } = layout;
+  return rules.length ? { ...rest, rules } : rest;
+}
+const ruleById = (layout: Layout, id: string) => layout.rules?.find((r) => r.id === id);
+const ruleWords = (id: string, ctx: ExplainContext) => `rule “${ctx.ruleName?.(id) ?? id}”`;
+
+export const ruleAdd = defineOp(
+  'rule.add',
+  { rule: ruleSchema, index: z.number().int().min(0).optional() },
+  {
+    apply: (layout, op) => {
+      const rules = [...(layout.rules ?? [])];
+      if (rules.some((r) => r.id === op.rule.id)) return layout;
+      rules.splice(op.index ?? rules.length, 0, op.rule);
+      return withRules(layout, rules);
+    },
+    explain: (op) => `rule “${op.rule.name}” added`,
+  },
+);
+
+const rulePatch = z.strictObject({
+  name: label,
+  target: z.enum(['cells', 'row', 'header']),
+  columns: members.nullable(),
+  when: expressionSchema,
+  style: textPatchSchema,
+  stop: z.boolean(),
+}).partial();
+
+export const ruleUpdate = defineOp(
+  'rule.update',
+  { id: group, patch: rulePatch },
+  {
+    apply: (layout, op) => {
+      const rule = ruleById(layout, op.id);
+      if (!rule) return layout;
+      const { style, columns, stop, ...rest } = op.patch;
+      let next: Rule = { ...rule, ...rest };
+      if (style) next.style = (compactFormat(patched<TextFormat>(rule.style, style)) as TextFormat | undefined) ?? {};
+      if (columns !== undefined) {
+        const { columns: _c, ...without } = next;
+        next = columns === null || !columns.length ? without : { ...without, columns };
+      }
+      if (stop !== undefined) {
+        const { stop: _s, ...without } = next;
+        next = stop ? { ...without, stop: true } : without;
+      }
+      if (sameJson(rule, next)) return layout;
+      return withRules(layout, layout.rules!.map((r) => (r.id === op.id ? next : r)));
+    },
+    explain: (op, ctx) => {
+      const parts = [
+        op.patch.name && `renamed “${op.patch.name}”`,
+        op.patch.when && 'new condition',
+        op.patch.target && `applies to ${op.patch.target === 'cells' ? 'cells' : op.patch.target === 'row' ? 'the whole row' : 'headers'}`,
+        op.patch.columns !== undefined && (op.patch.columns?.length ? `columns ${columnList(op.patch.columns, ctx)}` : 'no columns'),
+        op.patch.style && describe(op.patch.style),
+        op.patch.stop !== undefined && (op.patch.stop ? 'stops later rules' : 'later rules still checked'),
+      ].filter(Boolean);
+      return `${ruleWords(op.id, ctx)}: ${parts.join(', ')}`;
+    },
+  },
+);
+
+export const ruleRemove = defineOp(
+  'rule.remove',
+  { id: group },
+  {
+    apply: (layout, op) => (ruleById(layout, op.id) ? withRules(layout, layout.rules!.filter((r) => r.id !== op.id)) : layout),
+    explain: (op, ctx) => `${ruleWords(op.id, ctx)} deleted`,
+  },
+);
+
+export const ruleReorder = defineOp(
+  'rule.reorder',
+  { ids: z.array(group).max(500) },
+  {
+    apply: (layout, op) => {
+      const rules = layout.rules ?? [];
+      const byId = new Map(rules.map((r) => [r.id, r]));
+      // Named rules first, in the order given; any not named keep their order after them.
+      const next = [...op.ids.flatMap((id) => byId.get(id) ?? []), ...rules.filter((r) => !op.ids.includes(r.id))];
+      return next.every((r, i) => r === rules[i]) ? layout : withRules(layout, next);
+    },
+    explain: () => 'rules reordered',
+  },
+);
+
+export const ruleToggle = defineOp(
+  'rule.toggle',
+  { id: group, on: z.boolean() },
+  {
+    apply: (layout, op) => {
+      const rule = ruleById(layout, op.id);
+      if (!rule || !rule.off === op.on) return layout;
+      const { off: _o, ...rest } = rule;
+      const next: Rule = op.on ? rest : { ...rest, off: true };
+      return withRules(layout, layout.rules!.map((r) => (r.id === op.id ? next : r)));
+    },
+    explain: (op, ctx) => `${ruleWords(op.id, ctx)} switched ${op.on ? 'on' : 'off'}`,
+  },
+);
+
+/** Every operation the layout understands. */
 export const OPERATIONS = [
   formatUpdate,
   formatUpdateHeader,
@@ -431,7 +604,15 @@ export const OPERATIONS = [
   groupRename,
   groupStyle,
   groupSetChildren,
-  groupSetCollapsible,
+  groupSetShow,
+  calcAdd,
+  calcUpdate,
+  calcRemove,
+  ruleAdd,
+  ruleUpdate,
+  ruleRemove,
+  ruleReorder,
+  ruleToggle,
   groupSetKeepTogether,
   groupRemove,
 ] as const;

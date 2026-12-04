@@ -11,8 +11,13 @@ Grid Studio's layout model, with no React and no DOM:
   `format.clearAll`. Column operations: `header.update` (label, tooltip, icon, header parts),
   `cells.setParts` (change arrow, value, data bar, badge), `column.set`, `column.reset`.
   Column groups (`groups` in a layout; a column belongs to one group at most): `group.create`,
-  `group.rename`, `group.style`, `group.setChildren`, `group.setCollapsible` (which columns hide
-  while the group is closed; one always stays), `group.setKeepTogether`, `group.remove`.
+  `group.rename`, `group.style`, `group.setChildren`, `group.setShow` (a column shows always, only
+  while the group is open, or only while it is closed; some column shows in each state),
+  `group.setKeepTogether`, `group.remove`.
+  Calculated columns (`calculated`, by id): `calc.add` (name, expression, after a column),
+  `calc.update`, `calc.remove`. Rules (`rules`, checked top to bottom): `rule.add`, `rule.update`
+  (name, target cells/row/header, columns, condition, style, stop), `rule.remove`, `rule.reorder`,
+  `rule.toggle`.
 - **LayoutController**: the saved layout, the working draft, and undo/redo with a label per step.
 
 ```ts
@@ -45,3 +50,33 @@ Colors end up in a stylesheet, so the schema refuses anything that could load a 
 of a rule (`url(`, `image-set(`, `attr(`, `;`, `{`).
 
 `npm test`, `npm run typecheck`, `npm run build` (from this folder, or with `-w @widgetstools/grid-config`).
+
+## Expressions
+
+One Excel-like language for rule conditions and calculated columns, in `src/expr`, with no eval:
+
+```ts
+import { compileExpr, AggregateEngine } from '@widgetstools/grid-config';
+
+const aggregates = new AggregateEngine({ id: (r) => r.id, value: (c, r) => r[c] });
+const share = compileExpr('[Notional] / SUM([Notional])', { columns, aggregates });
+if (share.ok) share.run(row); // a number, or an ExprError (#DIV/0!, #VALUE!, #N/A, #NUM!)
+aggregates.apply({ update: changedRows }); // the keys of the aggregates that changed
+```
+
+- **Syntax** (`tokenize`, `parse`): columns as `[Name]` (`[@Name]` is this row's value inside an
+  aggregate), numbers (`2%` is 0.02, `5m` five minutes in ms), "text", TRUE/FALSE, `+ - * / ^ &`,
+  comparisons, `IN`, `BETWEEN`, `LIKE`, `AND OR NOT`. The studio's editor colors with the same
+  tokens, so the two never disagree.
+- **Checking** (`checkExpr`, `compileExpr`): types (number, text, true or false, date), unknown
+  columns and functions with "did you mean", argument counts with the signature; each issue has a
+  range and, where it can, a fix.
+- **Functions** (`FUNCTIONS`, with family, signature and a line of help for completion): logic,
+  math, text, date and time, and book aggregates: SUM, AVERAGE, COUNT, COUNTA, ROWS, MIN, MAX,
+  MEDIAN, STDEV, PERCENTILE, RANK and the …IF / …IFS family, over BOOK (every row, the default) or
+  VISIBLE (rows that pass the filters).
+- **`AggregateEngine`**: keeps every aggregate up to date by delta, so a transaction costs its rows,
+  not the book. SUM, COUNT, AVERAGE, STDEV and the …IF family are exact; MIN and MAX rescan only when
+  the extreme leaves; MEDIAN, PERCENTILE and RANK re-sort at most every 250 ms while rows change.
+  20 rules and 5 calculated columns over 50,000 rows: a full pass about 190 ms, a 500-row update
+  about 1 ms (`test/expr.test.ts`).

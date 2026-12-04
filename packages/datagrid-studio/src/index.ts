@@ -1,2 +1,2 @@
 export { ColumnInspector, type ColumnInspectorProps, type InspectorColumn } from './ColumnInspector';
-export type { ColumnStatePatch } from './types';
+export type { ColumnStatePatch, StudioExpressions, StudioRequest } from './types';

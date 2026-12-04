@@ -126,6 +126,25 @@ describe('Column list and groups', () => {
     return { controller, onColumnState };
   }
 
+  it('opens on what the grid asks for: the list with columns ticked, or a group', () => {
+    const controller = new LayoutController();
+    controller.apply({ op: 'group.create', group: 'trade', label: 'Trade', columns: ['qty', 'price'] });
+    const columns = [
+      { id: 'symbol', name: 'Symbol' },
+      { id: 'qty', name: 'Qty' },
+      { id: 'price', name: 'Price' },
+    ];
+    const props = { controller, columns, colId: 'symbol', onColumnChange: () => {}, onClose: () => {} };
+    const { rerender } = render(<ColumnInspector {...props} request={{ list: true, pick: ['symbol'] }} />);
+    expect(screen.getByRole('checkbox', { name: 'Select Symbol' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Group 1 selected' })).toBeTruthy();
+    rerender(<ColumnInspector {...props} request={{ group: 'trade' }} />);
+    expect(screen.getByRole('dialog', { name: 'Customize group Trade' })).toBeTruthy();
+    // A new plain request (Customize column…) goes back to the column.
+    rerender(<ColumnInspector {...props} request={{}} />);
+    expect(screen.getByRole('dialog', { name: 'Customize Symbol' })).toBeTruthy();
+  });
+
   it('groups the selected columns and opens the group in the editor', () => {
     const { controller } = studio();
     const group = screen.getByRole('button', { name: 'Group' }) as HTMLButtonElement;
@@ -138,7 +157,7 @@ describe('Column list and groups', () => {
     expect(screen.getByText('Group of 2 columns')).toBeTruthy();
   });
 
-  it('renames, keeps together, collapses and ungroups from the group editor', () => {
+  it('renames, sets when each column shows, styles the header and ungroups', () => {
     const { controller } = studio();
     act(() => void controller.apply({ op: 'group.create', group: 'trade', label: 'Trade', columns: ['qty', 'price'] }));
     fireEvent.click(screen.getByRole('button', { name: 'Trade' }));
@@ -146,14 +165,26 @@ describe('Column list and groups', () => {
     fireEvent.change(text, { target: { value: 'Execution' } });
     fireEvent.keyDown(text, { key: 'Enter' });
     fireEvent.click(screen.getByRole('switch', { name: 'Keep together' }));
-    fireEvent.click(screen.getByRole('switch', { name: 'Collapsible' }));
-    expect(controller.layout.groups?.trade).toEqual({ label: 'Execution', columns: ['qty', 'price'], keepTogether: true, whenClosed: ['price'] });
-    // One column always stays when the group is closed.
-    const hidden = within(screen.getByRole('group', { name: 'Hidden when closed' }));
-    expect((hidden.getAllByRole('checkbox')[0] as HTMLButtonElement).disabled).toBe(true);
 
+    // Each column: Always, Open or Closed. Price open-only leaves Qty as all that shows while closed.
+    const shows = (col: string) => within(screen.getByRole('radiogroup', { name: `When ${col} shows` }));
+    fireEvent.click(shows('Price').getByRole('radio', { name: 'Open' }));
+    expect(controller.layout.groups?.trade).toEqual({ label: 'Execution', columns: ['qty', 'price'], keepTogether: true, show: { price: 'open' } });
+    expect((shows('Qty').getByRole('radio', { name: 'Open' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(shows('Qty').getByRole('radio', { name: 'Closed' }));
+    expect(controller.layout.groups?.trade?.show).toEqual({ price: 'open', qty: 'closed' });
+    // What shows in each state, in words.
+    expect(screen.getByLabelText('What shows').textContent).toBe('While openPriceWhile closedQty');
+    expect(screen.getByRole('combobox', { name: 'Add a column to the group' })).toBeTruthy();
+
+    // The Header tab styles the group header.
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Header' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Header' }));
+    expect(screen.getByRole('region', { name: 'Fill and alignment' })).toBeTruthy();
+
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Columns' }));
     fireEvent.click(screen.getByRole('button', { name: 'Remove Price from the group' }));
-    expect(controller.layout.groups?.trade?.columns).toEqual(['qty']);
+    expect(controller.layout.groups?.trade).toEqual({ label: 'Execution', columns: ['qty'], keepTogether: true });
     fireEvent.click(screen.getByRole('button', { name: 'Ungroup' }));
     expect(controller.layout.groups).toBeUndefined();
     // With the group gone, the editor goes back to the column.

@@ -273,9 +273,39 @@ saved with the layout:
   a data bar and a change badge, in any order.
 - **Format**: number style, decimals, separators, K/M/B scale, negatives as -1.00 or (1.00), red
   for negatives, a prefix and suffix, and templates.
-- **Groups**: "All columns" lists every column with show, pin and width, and groups the selected
-  ones under a header with its own label and look. A group can keep its columns together and
-  open and close from its header, hiding the columns you pick while closed.
+- **Groups**: a header over some columns. The group editor has the column editor's shape: on
+  **Columns**, the label, the members (add, remove) and when each shows (Always, Open or Closed:
+  any Open or Closed column gives the header an open/close button), and Keep together; on
+  **Header**, the group header's text, fill, alignment and borders.
+
+Grouping also starts from the grid. Dragging a column onto another only moves it, as in AG Grid:
+
+- **Format toolbar → Group**: select cells across two or more columns, press Group; the sheet opens
+  on the new group to name and style it.
+- **Column menu**: "Group N selected columns" (when the selected cells cover this column and others),
+  "Group columns…" (the column list, with this column ticked), and for a grouped column "Customize
+  group…" and "Ungroup". Right-click a group header for "Customize group…" and "Ungroup".
+
+## Calculated columns and rules
+
+Both live in the layout (undoable, saved with it) and are written in one Excel-like language (see
+[`@widgetstools/grid-config`](../grid-config/README.md#expressions)), typed in the studio's
+expression editor:
+
+- **Calculated columns**: "Add calculated column…" in the column menu (placed after that column), or
+  ⋯ → Add calculated column in the sheet; "Edit formula…" for one that exists. They sort, filter,
+  group and format like any other column. They may use each other; a cycle is an error in the
+  editor, never at runtime.
+- **Rules**: "Rules…" in the column menu or the sheet's ⋯ menu. Each colors matching cells of some
+  columns, whole rows, or headers (a header rule reads aggregates, not rows), with a live match count;
+  rules are checked top to bottom, the first wins where two match, and "stop" keeps later rules off
+  what it matches.
+
+`ExpressionRuntime` (one per grid) compiles them against the grid's columns. Calculated columns
+become columns with a value getter; rules become `cellClassRules` and `rowClassRules` plus one
+stylesheet scoped to the grid. Aggregates are kept by delta from every transaction
+(`applyTransaction`, `applyTransactionAsync`, edits; a new `rowData` reloads them), and a change
+refreshes only the cells, rows and headers whose expressions read it, once per frame.
 
 ### How column settings reach the grid
 

@@ -95,11 +95,43 @@ export function diffLayouts(a: Layout, b: Layout, ctx: ExplainContext = {}): Lay
       before.label !== after.label ? `renamed “${after.label}”` : '',
       sameJson(before.columns, after.columns) ? '' : `columns ${names(after.columns)}`,
       ...formatChanges(before.format, after.format),
-      sameJson(before.whenClosed, after.whenClosed) ? '' : after.whenClosed ? `hides ${names(after.whenClosed)} when closed` : 'not collapsible',
+      ...after.columns
+        .filter((c) => before.show?.[c] !== after.show?.[c])
+        .map((c) => `${name(c)} ${after.show?.[c] ? `shows only while ${after.show[c]}` : 'always shows'}`),
       !!before.keepTogether === !!after.keepTogether ? '' : after.keepTogether ? 'columns kept together' : 'columns can move out',
     ].filter(Boolean);
     out.push({ kind: 'changed', subject: `Group “${before.label}”`, detail: detail.join(', ') });
   }
+
+  const calcIds = [...new Set([...Object.keys(b.calculated ?? {}), ...Object.keys(a.calculated ?? {})])];
+  for (const id of calcIds) {
+    const before = a.calculated?.[id];
+    const after = b.calculated?.[id];
+    if (sameJson(before, after)) continue;
+    const subject = `Calculated column “${(after ?? before)!.name}”`;
+    if (!before) out.push({ kind: 'added', subject, detail: after!.expression });
+    else if (!after) out.push({ kind: 'removed', subject, detail: '' });
+    else out.push({ kind: 'changed', subject, detail: [before.name !== after.name && `renamed from “${before.name}”`, before.expression !== after.expression && after.expression].filter(Boolean).join(', ') });
+  }
+
+  const rulesBefore = new Map((a.rules ?? []).map((r) => [r.id, r]));
+  const rulesAfter = new Map((b.rules ?? []).map((r) => [r.id, r]));
+  for (const r of b.rules ?? []) {
+    const before = rulesBefore.get(r.id);
+    if (!before) out.push({ kind: 'added', subject: `Rule “${r.name}”`, detail: r.when });
+    else if (!sameJson(before, r)) {
+      const detail = [
+        before.name !== r.name && `renamed from “${before.name}”`,
+        before.when !== r.when && r.when,
+        !!before.off !== !!r.off && (r.off ? 'switched off' : 'switched on'),
+        ...formatChanges(before.style, r.style),
+      ].filter(Boolean);
+      out.push({ kind: 'changed', subject: `Rule “${r.name}”`, detail: detail.join(', ') || 'applies elsewhere' });
+    }
+  }
+  for (const r of a.rules ?? []) if (!rulesAfter.has(r.id)) out.push({ kind: 'removed', subject: `Rule “${r.name}”`, detail: '' });
+  const order = (rules: readonly { id: string }[] | undefined) => (rules ?? []).map((r) => r.id).filter((id) => rulesBefore.has(id) && rulesAfter.has(id));
+  if (!sameJson(order(a.rules), order(b.rules))) out.push({ kind: 'changed', subject: 'Rule order', detail: '' });
 
   for (const key of LAYOUT_STATE_KEYS) {
     const before = a.state?.[key];

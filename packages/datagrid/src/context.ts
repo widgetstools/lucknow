@@ -3,6 +3,7 @@ import { createContext, useContext } from 'react';
 
 import type { FormatStore } from './format';
 import type { LayoutSession } from './layouts/session';
+import type { StudioRequest } from './types';
 
 export interface DataGridContextValue<TData = any> {
   /** The grid API, or `null` until the grid has been created. */
@@ -14,10 +15,10 @@ export interface DataGridContextValue<TData = any> {
   /** Creates the row the edit toolbar's Add button inserts (the `newRow` prop, or `{}`). */
   newRow: () => Partial<TData>;
   /**
-   * Opens the column inspector on a column (default: the focused cell's column), or `null` when
-   * the grid has no `studio`.
+   * Opens the column inspector on a column (default: the focused cell's column), and optionally on
+   * a group or the column list; `null` when the grid has no `studio`.
    */
-  openInspector: ((colId?: string) => void) | null;
+  openInspector: ((colId?: string, request?: StudioRequest) => void) | null;
   /** File name for exports, read from the latest `exportFileName` prop. */
   readonly exportFileName: string;
 }

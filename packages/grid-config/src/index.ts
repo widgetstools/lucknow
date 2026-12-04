@@ -31,9 +31,18 @@ export {
   withColumn,
   withGroup,
   groupOf,
+  nextGroup,
   groupIdSchema,
   groupLayoutSchema,
+  calculatedColumnSchema,
+  expressionSchema,
+  ruleSchema,
+  type CalculatedColumn,
+  type Rule,
+  type RuleTarget,
   type GroupLayout,
+  type GroupShow,
+  GROUP_SHOWS,
   CELL_PARTS,
   HEADER_ICONS,
   HEADER_PARTS,
@@ -56,6 +65,7 @@ export {
   columnList,
   defineOp,
   explainOp,
+  groupShowsValid,
   opSchema,
   parseOp,
   type ExplainContext,
@@ -77,3 +87,4 @@ export {
 } from './file';
 export { BORDERS, FILL_COLORS, FONT_SIZES, NUMBER_STYLES, TEMPLATES, TEXT_COLORS, type FormatTemplate, type Swatch } from './presets';
 export { formatNumber, formatTick32 } from './number';
+export * from './expr';

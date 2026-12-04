@@ -1,5 +1,5 @@
-import type { ColDef, ColGroupDef } from 'ag-grid-community';
-import type { GroupLayout, Layout } from '@widgetstools/grid-config';
+import type { ColDef, ColGroupDef, Column, GridApi } from 'ag-grid-community';
+import { groupOf, nextGroup, type GroupLayout, type GroupShow, type Layout, type LayoutController } from '@widgetstools/grid-config';
 
 import { headerClassesOf, headerStyleOf } from './format';
 
@@ -12,10 +12,10 @@ const isGroup = <TData,>(d: Def<TData>): d is ColGroupDef<TData> => 'children' i
 const isOurs = <TData,>(d: Def<TData>): d is ColGroupDef<TData> => isGroup(d) && !!d.groupId?.startsWith(GROUP_ID_PREFIX);
 const idOf = <TData,>(d: Def<TData>) => (isGroup(d) ? undefined : (d.colId ?? d.field));
 
-/** A child as it should be: shown only while the group is open, or always. */
-function child<TData>(d: ColDef<TData>, hideWhenClosed: boolean): ColDef<TData> {
-  if (hideWhenClosed) return d.columnGroupShow === 'open' ? d : { ...d, columnGroupShow: 'open' };
-  if (d.columnGroupShow === undefined) return d;
+/** A child as it should be: shown only while the group is open, only while closed, or always. */
+function child<TData>(d: ColDef<TData>, show: GroupShow | undefined): ColDef<TData> {
+  if (d.columnGroupShow === show) return d;
+  if (show) return { ...d, columnGroupShow: show };
   const { columnGroupShow: _show, ...rest } = d;
   return rest;
 }
@@ -44,7 +44,7 @@ function groupDef<TData>(id: string, g: GroupLayout): ColGroupDef<TData> {
 export function groupDefs<TData>(list: Def<TData>[], groups: Layout['groups']): Def<TData>[] {
   const flat: Def<TData>[] = [];
   for (const d of list) {
-    if (isOurs(d)) flat.push(...d.children.map((c) => (isGroup(c) ? c : child(c, false))));
+    if (isOurs(d)) flat.push(...d.children.map((c) => (isGroup(c) ? c : child(c, undefined))));
     else flat.push(d);
   }
 
@@ -67,7 +67,7 @@ export function groupDefs<TData>(list: Def<TData>[], groups: Layout['groups']): 
       made.set(id, def);
       out.push(def);
     }
-    def.children.push(child(d as ColDef<TData>, !!g.whenClosed?.includes(colId)));
+    def.children.push(child(d as ColDef<TData>, g.show?.[colId]));
   }
   return same(out, list) ? list : out;
 }
@@ -80,4 +80,32 @@ export function same(a: unknown, b: unknown): boolean {
   const ka = Object.keys(a);
   const kb = Object.keys(b);
   return ka.length === kb.length && ka.every((k) => same((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+}
+
+/**
+ * The columns the toolbars and the column menu act on: those of the selected cell ranges, in
+ * display order, or else the column of the focused cell. Columns no longer in the grid don't count.
+ */
+export function selectedColumns(api: GridApi): Column[] {
+  const ranged = new Set<Column>();
+  for (const range of api.getCellRanges() ?? []) range.columns.forEach((c) => ranged.add(c));
+  if (ranged.size) {
+    return api.getAllDisplayedColumns().filter((c) => ranged.has(c));
+  }
+  const focused = api.getFocusedCell()?.column ?? null;
+  return focused && api.getColumn(focused.getColId()) ? [focused] : [];
+}
+
+/** Whether the columns can be grouped: two or more, not already exactly one group. */
+export function canGroup(layout: Layout, colIds: readonly string[]): boolean {
+  if (colIds.length < 2) return false;
+  const g = groupOf(layout, colIds[0]!);
+  return !g || layout.groups![g]!.columns.length !== colIds.length || !colIds.every((id) => groupOf(layout, id) === g);
+}
+
+/** Groups columns under a new header (`Group N`) and returns its id. */
+export function groupColumns(layout: LayoutController, colIds: readonly string[]): string {
+  const { id, label } = nextGroup(layout.layout);
+  layout.apply({ op: 'group.create', group: id, label, columns: [...colIds] });
+  return id;
 }

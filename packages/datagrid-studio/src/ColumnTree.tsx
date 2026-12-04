@@ -1,6 +1,6 @@
-import type { LayoutController } from '@widgetstools/grid-config';
+import { nextGroup, type LayoutController } from '@widgetstools/grid-config';
 import { Layers, Search, Ungroup } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { CommitInput } from './composites/commit-input';
 import { cn } from './lib/utils';
@@ -15,13 +15,6 @@ const PIN = { none: 'None', left: 'Left', right: 'Right' } as const;
 
 type Row = { kind: 'group'; id: string } | { kind: 'column'; column: InspectorColumn; inGroup: boolean };
 
-/** The first free "group-N" id, and its "Group N" label. */
-function nextGroup(controller: LayoutController): { id: string; label: string } {
-  let n = Object.keys(controller.layout.groups ?? {}).length + 1;
-  while (controller.layout.groups?.[`group-${n}`]) n++;
-  return { id: `group-${n}`, label: `Group ${n}` };
-}
-
 /**
  * Every column in display order, its groups around it: select columns and group them, show or hide,
  * pin and size them, and pick the column or group to edit. Column names are the layout's labels.
@@ -30,24 +23,28 @@ export function ColumnTree({
   controller,
   columns,
   selected,
+  pick,
   onSelect,
   onColumnState,
 }: {
   controller: LayoutController;
   columns: readonly InspectorColumn[];
   selected: StudioSelection;
+  /** Columns to tick, e.g. the one whose menu asked to group columns. */
+  pick?: readonly string[];
   onSelect: (s: StudioSelection) => void;
   onColumnState?: (colId: string, patch: ColumnStatePatch) => void;
 }) {
   const [query, setQuery] = useState('');
-  const [picked, setPicked] = useState<string[]>([]);
+  const [picked, setPicked] = useState<string[]>(() => [...(pick ?? [])]);
+  useEffect(() => setPicked([...(pick ?? [])]), [pick]);
   const groups = controller.layout.groups ?? {};
   const label = (c: InspectorColumn) => controller.layout.columns[c.id]?.header?.label ?? c.name;
   const q = query.trim().toLowerCase();
   const matches = (c: InspectorColumn) => !q || label(c).toLowerCase().includes(q);
 
   const group = () => {
-    const { id, label: name } = nextGroup(controller);
+    const { id, label: name } = nextGroup(controller.layout);
     controller.apply({ op: 'group.create', group: id, label: name, columns: picked });
     setPicked([]);
     onSelect({ kind: 'group', id });

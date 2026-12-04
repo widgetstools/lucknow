@@ -30,5 +30,5 @@ export { EditToolbar } from './toolbars/EditToolbar';
 export { ToolbarSwitcher } from './toolbars/ToolbarSwitcher';
 export type { ToolbarSwitcherProps } from './toolbars/ToolbarSwitcher';
 export { Icons } from './icons';
-export type { ColorScheme, ColumnDefs, ColumnInspectorProps, DataGridProps, StudioModule, ToolbarId, ToolbarVisibility } from './types';
+export type { ColorScheme, ColumnDefs, ColumnInspectorProps, DataGridProps, StudioExpressions, StudioModule, StudioRequest, ToolbarId, ToolbarVisibility } from './types';
 export { ColumnSync, MAX_COLUMN_UPDATES_PER_SECOND, bindColumns, headerTemplate } from './columns';

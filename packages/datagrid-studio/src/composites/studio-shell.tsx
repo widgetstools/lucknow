@@ -6,7 +6,8 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../ui/sheet';
 /**
  * The studio's frame: a sheet over the right edge of the grid with a docked editor, and, when
  * `list` is given, a list pane beside it (every column, later every rule or alert). Escape in a
- * text field puts the text back rather than closing; the next Escape closes.
+ * text field or expression puts the text back (or closes completions) rather than closing; the
+ * next Escape closes.
  */
 export function StudioShell({
   label,
@@ -36,7 +37,13 @@ export function StudioShell({
           requestAnimationFrame(() => root?.querySelector<HTMLElement>('[role="tab"][data-state="active"]')?.focus());
         }}
         onEscapeKeyDown={(e) => {
-          if ((e.target as HTMLElement).matches('input, textarea')) e.preventDefault();
+          const target = e.target as HTMLElement;
+          if (target.matches('input, textarea')) e.preventDefault();
+          // In the expression editor, Escape closes its completions, then leaves it; the next one closes.
+          if (target.closest('.cm-editor')) {
+            e.preventDefault();
+            if (!target.closest('.cm-editor')!.querySelector('.cm-tooltip-autocomplete')) target.blur();
+          }
         }}
       >
         <SheetTitle>{label}</SheetTitle>

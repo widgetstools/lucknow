@@ -1,6 +1,6 @@
 import type { LayoutStore } from './layouts/store';
 import type { ColDef, ColGroupDef, GridApi, GridOptions, Module } from 'ag-grid-community';
-import type { LayoutController } from '@widgetstools/grid-config';
+import type { ExprColumn, ExprIssue, ExprType, LayoutController } from '@widgetstools/grid-config';
 import type { ComponentType, CSSProperties, ReactNode } from 'react';
 
 /** The five toolbar slots in the grid's head section, top to bottom. */
@@ -31,6 +31,37 @@ export interface ColumnInspectorProps {
   onClose: () => void;
   /** Shows, hides, pins or sizes a column. */
   onColumnState?: (colId: string, patch: { hide?: boolean; pinned?: 'left' | 'right' | null; width?: number }) => void;
+  /** What to show on opening; a new object applies again while it is open. */
+  request?: StudioRequest;
+  /** Checks and previews rule conditions and calculated columns. */
+  expressions?: StudioExpressions;
+}
+
+/**
+ * What the column studio shows when it opens: a group's editor, or the column list with some
+ * columns ticked, ready to group.
+ */
+export interface StudioRequest {
+  group?: string;
+  list?: boolean;
+  pick?: readonly string[];
+  /** Rules, or a calculated column: an id to edit, or `new` (placed after `after`). */
+  section?: 'rules' | 'calculated';
+  item?: string;
+  after?: string;
+}
+
+/** The grid's expressions, as the studio's editors check and preview them. */
+export interface StudioExpressions {
+  /** The columns an expression can name, calculated ones included. */
+  columns(): ExprColumn[];
+  check(src: string): { ok: true; expr: { type: ExprType } } | { ok: false; issues: ExprIssue[] };
+  /** A saved rule or calculated column's result: its type, or why it doesn't run. */
+  status(kind: 'calc' | 'rule', id: string): { ok: true; expr: { type: ExprType } } | { ok: false; issues: ExprIssue[] } | undefined;
+  /** Rows a condition holds for, of all rows. */
+  count(src: string): { matches: number; rows: number };
+  /** The expression's value in the first rows shown. */
+  preview(src: string, n?: number): { label: string; value: unknown }[];
 }
 
 /** The parts of `@widgetstools/datagrid-studio` the grid uses. */

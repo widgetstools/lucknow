@@ -90,7 +90,7 @@ describe('column groups in the grid', () => {
       { op: 'group.rename', group: 'trade', label: 'Execution' },
       { op: 'group.style', group: 'trade', patch: { italic: true, background: 'red', align: 'center' } },
       { op: 'group.setKeepTogether', group: 'trade', keepTogether: true },
-      { op: 'group.setCollapsible', group: 'trade', whenClosed: ['price'] },
+      { op: 'group.setShow', group: 'trade', column: 'price', show: 'open' },
     ]);
     await tick();
     const def = g.api.getColumnDefs()!.find((d) => 'children' in d) as ColGroupDef<Row>;

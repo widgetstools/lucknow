@@ -35,24 +35,43 @@ elsewhere closes the sheet.
 
 "All columns" in the header opens the column list beside the editor: every column in the grid's
 order, under its group, with search, show, pin and width. Select columns and press Group to put
-them under a new header; pick a group to edit its label, header look (the header's text, fill and
-alignment), Keep together, and Collapsible with the columns hidden while closed. Ungroup is in the
-list and in the group's footer.
+them under a new header; pick a group to edit it. The group editor has two tabs like the column
+editor: **Columns** (label; each member with when it shows, Always, Open or Closed, and a remove
+button; Add column; Keep together; a line saying what shows while open and while closed) and
+**Header** (the group header's text, fill, alignment and borders). Ungroup is in the list and in the
+group's footer.
+
+**Calculated columns and rules** open from the column menu or the editor's ⋯ menu:
+
+- **Add calculated column**: name, place (after which column) and formula, with the result type
+  and the formula's value in the first rows before anything changes; "Add column" then opens it in
+  the column editor, where it is formatted like any other.
+- **Rules**: the list on the left, checked top to bottom (switch each on or off, Alt+↑/↓ to
+  reorder, the rows each matches now); the editor on the right: target (cells, whole row, header)
+  and columns, the condition (Apply, or ⌘Enter, once it checks; "matches 214 of 2,000 rows" as you
+  type), the style (the same text, fill and border sections as cells), and Stop checking later rules.
+
+Every expression is typed in `ExpressionEditor` (CodeMirror 6): columns complete after `[`,
+functions with their signature and help, mistakes are underlined with the message and a fix where
+there is one (an unknown column offers the closest name), and the line below shows the result type.
+It colors and checks with grid-config's own tokenizer and compiler.
 
 `ColumnInspector` takes the grid's `LayoutController`, the columns it can switch between (with
 their hidden, pinned and width state), the column shown, and `onColumnChange` / `onClose`; with
-`onColumnState` the list can show, pin and size columns. It depends on `@widgetstools/grid-config` only.
+`onColumnState` the list can show, pin and size columns; with `expressions` (the grid's
+`ExpressionRuntime`, or anything with `columns`, `check`, `status`, `count` and `preview`) it offers
+rules and calculated columns. It depends on `@widgetstools/grid-config` only.
 
 ## Pieces
 
 - `src/ui`: shadcn/ui components in the studio's dense sizes (Button, Input, Label, Tabs, Sheet,
   DropdownMenu, ToggleGroup, Select, Switch, Checkbox, Popover, Tooltip, Badge, Textarea).
 - `ColumnInspector.tsx` (the studio and the column editor), `ColumnTree.tsx` (the column list),
-  `GroupEditor.tsx`, `types.ts`.
+  `GroupEditor.tsx`, `RulesPanel.tsx` (rule list and editor), `CalculatedEditor.tsx`, `types.ts`.
 - `src/composites`: what the editors share: `StudioShell` (the sheet, list pane and editor header
   and footer), `TextSections` (text, fill and alignment), `FieldRow` and `Section` (label, reset), `StyleFields`,
   `ColorField` (token swatches or any CSS color), `BorderEditor` (per side), `OrderedList` (drag by
-  the grip, or Alt+↑/↓), `Stepper`, `AlignField`, `CommitInput`.
+  the grip, or Alt+↑/↓), `Stepper`, `AlignField`, `CommitInput`, `ExpressionEditor` and `ExprStatus`.
 - `src/lib/changes.ts`: which properties differ from the saved layout, for the footer's list.
 
 `npm test`, `npm run typecheck`, `npm run build` (from this folder, or with `-w @widgetstools/datagrid-studio`).
