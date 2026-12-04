@@ -60,7 +60,8 @@ group's footer.
   severity, the message with `{Column}` and `{EXPRESSION:+0.0%}` filled in, flash row, the quiet
   period, and Test now, which shows the toast with today's values.
 
-**Grid options…** (with `gridOptions`, the grid's current values) opens every AG Grid option from
+**Grid options** (with `gridOptions`, the grid's current values; the grid's toolbar button, or the
+palette, opens it with `{section: 'options'}`) is a drawer of its own with every AG Grid option from
 grid-config's catalogue: search, All / Changed / Most used, grouped by module, each with its
 description, default, a "rebuilds grid" badge where it applies, and a control by kind (Switch,
 number or text field, Select of its values, a JSON editor, `ExprField` for `getRowHeight`, or a note

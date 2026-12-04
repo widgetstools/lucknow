@@ -86,6 +86,16 @@ describe('grid options from the layout', () => {
   });
 });
 
+describe('grid options button', () => {
+  it('opens the studio at the grid options, with no column to start from', async () => {
+    await boot();
+    fireEvent.click(screen.getByRole('button', { name: 'Grid options' }));
+    expect(screen.getByRole('complementary', { name: 'Studio' }).dataset.request).toBe('{"section":"options"}');
+    fireEvent.click(screen.getByRole('button', { name: /Customize/ }));
+    expect(screen.getByRole('complementary', { name: 'Studio' }).dataset.request).toBe('{}');
+  });
+});
+
 describe('command palette', () => {
   it('opens on ⌘K or Ctrl+K in the grid, with the grid’s actions, and opens the studio where asked', async () => {
     const g = await boot();

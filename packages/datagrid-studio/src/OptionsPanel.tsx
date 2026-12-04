@@ -1,6 +1,6 @@
 import type { LayoutController, Op, OptionValue } from '@widgetstools/grid-config';
 import { MOST_USED, OPTION_CATALOGUE, searchOptions, type OptionInfo } from '@widgetstools/grid-config/options';
-import { ArrowLeft, RotateCcw, Search, X } from 'lucide-react';
+import { RotateCcw, Search, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { CommitInput } from './composites/commit-input';
@@ -34,7 +34,6 @@ export function OptionsPanel({
   grid,
   expressions,
   focus,
-  onBack,
   onClose,
 }: {
   controller: LayoutController;
@@ -42,7 +41,6 @@ export function OptionsPanel({
   expressions?: StudioExpressions;
   /** An option to show first, from the palette. */
   focus?: string;
-  onBack: () => void;
   onClose: () => void;
 }) {
   const [query, setQuery] = useState(focus ?? '');
@@ -67,12 +65,7 @@ export function OptionsPanel({
   return (
     <>
       <EditorHeader>
-        <Tooltip content="Back to columns">
-          <Button variant="ghost" size="icon" aria-label="Back to columns" onClick={onBack}>
-            <ArrowLeft />
-          </Button>
-        </Tooltip>
-        <h3 className="m-0 flex-1 px-1 text-sm font-semibold">Grid options</h3>
+        <h3 className="m-0 flex-1 px-2 text-sm font-semibold">Grid options</h3>
         <Tooltip content="Close (Esc)">
           <Button variant="ghost" size="icon" aria-label="Close" onClick={onClose}>
             <X />

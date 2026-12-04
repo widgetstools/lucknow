@@ -98,9 +98,7 @@ describe.each(['dark', 'light'] as const)('%s', (scheme) => {
 
   it('draws the grid options panel, its rebuild question and the command palette', async () => {
     await show(scheme);
-    await page.getByRole('button', { name: 'Customize', exact: true }).click();
-    await page.getByRole('button', { name: 'More column actions' }).click();
-    await page.getByRole('menuitem', { name: 'Grid options…' }).click();
+    await page.getByRole('button', { name: 'Grid options' }).click();
     const panel = page.getByRole('dialog', { name: 'Grid options' });
     await page.getByRole('textbox', { name: 'Search grid options' }).fill('row');
     await expect.element(panel.getByRole('textbox', { name: 'rowHeight' })).toBeVisible();

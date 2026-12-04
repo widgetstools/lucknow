@@ -76,6 +76,14 @@ export const MainToolbar = memo(function MainToolbar({ title }: { title?: ReactN
             onClick={() => openInspector()}
             disabled={!api}
           />
+          <ToolbarButton
+            label="Grid options"
+            title="Grid options: every AG Grid option, by its type"
+            showLabel={false}
+            icon={<Icons.settings />}
+            onClick={() => openInspector(undefined, { section: 'options' })}
+            disabled={!api}
+          />
           <ToolbarSeparator />
         </>
       )}

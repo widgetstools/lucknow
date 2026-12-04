@@ -340,7 +340,7 @@ IS_EDITED.
 
 ## Grid options and the command palette
 
-**Grid options…** in the sheet's ⋯ menu lists every current AG Grid option (337 for 36.2), with
+**Grid options** on the main toolbar opens a drawer with every current AG Grid option (337 for 36.2), with
 search, All / Changed / Most used, and a control by type: a switch, a number or text field, a list
 of values, a JSON editor for objects and lists, and an expression for `getRowHeight`
 (`IF([Qty] > 3000, 36, 28)`). An option that takes a function or a component says it is set in

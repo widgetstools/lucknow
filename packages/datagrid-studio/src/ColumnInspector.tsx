@@ -39,7 +39,6 @@ import {
   TriangleAlert,
   X,
   type LucideIcon,
-  SlidersHorizontal,
 } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
@@ -180,7 +179,7 @@ export function ColumnInspector({ controller, columns, colId, onColumnChange, on
     return (
       <TooltipProvider delayDuration={400}>
         <StudioShell label="Grid options" description="Every AG Grid option, by its type. Changes apply as you make them." onClose={onClose} onKeyDown={onKeyDown}>
-          <OptionsPanel controller={controller} grid={gridOptions} expressions={expressions} focus={section.id ?? undefined} onBack={toColumns} onClose={onClose} />
+          <OptionsPanel controller={controller} grid={gridOptions} expressions={expressions} focus={section.id ?? undefined} onClose={onClose} />
         </StudioShell>
       </TooltipProvider>
     );
@@ -262,7 +261,7 @@ export function ColumnInspector({ controller, columns, colId, onColumnChange, on
         {editingGroup ? (
           <GroupEditor controller={controller} groupId={groupId!} columns={columns} onSelectColumn={selectColumn} onClose={onClose} />
         ) : (
-          <ColumnEditor controller={controller} columns={columns} column={column} onColumnChange={selectColumn} onClose={onClose} listToggle={listToggle} expressions={expressions} alerts={!!alerts} options={!!gridOptions} onSection={setSection} />
+          <ColumnEditor controller={controller} columns={columns} column={column} onColumnChange={selectColumn} onClose={onClose} listToggle={listToggle} expressions={expressions} alerts={!!alerts} onSection={setSection} />
         )}
       </StudioShell>
     </TooltipProvider>
@@ -278,7 +277,6 @@ function ColumnEditor({
   listToggle,
   expressions,
   alerts,
-  options,
   onSection,
 }: {
   controller: LayoutController;
@@ -289,7 +287,6 @@ function ColumnEditor({
   listToggle: React.ReactNode;
   expressions?: StudioExpressions;
   alerts?: boolean;
-  options?: boolean;
   onSection: (s: Place) => void;
 }) {
   const colId = column.id;
@@ -364,12 +361,7 @@ function ColumnEditor({
                 )}
               </>
             )}
-            {options && (
-              <DropdownMenuItem onSelect={() => onSection({ kind: 'options', id: null })}>
-                <SlidersHorizontal /> Grid options…
-              </DropdownMenuItem>
-            )}
-            {(expressions || options) && <DropdownMenuSeparator />}
+            {expressions && <DropdownMenuSeparator />}
             <DropdownMenuItem onSelect={() => setView('json')}>
               <Braces /> Edit as JSON
             </DropdownMenuItem>

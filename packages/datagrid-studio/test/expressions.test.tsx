@@ -319,11 +319,10 @@ describe('Grid options', () => {
     expect(controller.layout.options?.tooltipTrigger).toBe('focus');
     expect(screen.queryByRole('alertdialog')).toBeNull();
 
-    // Changed lists what this layout sets; back goes to the columns.
+    // Changed lists what this layout sets. The panel stands alone: no way back to a column.
     fireEvent.change(search, { target: { value: '' } });
     fireEvent.click(screen.getByRole('radio', { name: /^Changed/ }));
     expect(within(list).getAllByRole('listitem').map((li) => li.querySelector('[data-option]')!.getAttribute('data-option'))).toEqual(['getRowHeight', 'rowHeight', 'statusBar', 'tooltipTrigger']);
-    fireEvent.click(screen.getByRole('button', { name: 'Back to columns' }));
-    expect(screen.queryByRole('textbox', { name: 'Search grid options' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Back to columns' })).toBeNull();
   });
 });
