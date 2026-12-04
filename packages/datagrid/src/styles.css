@@ -51,6 +51,7 @@
 }
 
 .wt-dg-main {
+  position: relative;
   display: flex;
   flex: 1 1 auto;
   min-height: 0;
@@ -64,8 +65,20 @@
 }
 
 .wt-dg-inspector-loading {
-  width: 300px;
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 384px;
+  max-width: 100%;
   border-left: 1px solid var(--wt-dg-border);
+  background: var(--background);
+}
+
+/* The column sheet slides in over the grid's right edge. */
+@keyframes wt-sheet-in {
+  from {
+    transform: translateX(16px);
+    opacity: 0;
+  }
 }
 
 .wt-dg-grid {
@@ -1186,6 +1199,53 @@
 .wt-dg-hdr-icon {
   flex: none;
   opacity: 0.75;
+}
+
+/*
+ * Layout formats arrive through each column's definition: inline styles (cellStyle, headerStyle)
+ * and the classes below (cellClassRules, headerClass). These rules only read those values.
+ *
+ * Borders are a layer over the cell or header, so dashed and dotted lines work and the grid's own
+ * focus and range borders stay untouched. Headers use ::before: AG Grid draws separators with ::after.
+ */
+.wt-datagrid .ag-cell.wt-dg-bordered::after,
+.wt-datagrid .ag-header-cell.wt-dg-bordered::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-top: var(--wt-bt, 0 none);
+  border-right: var(--wt-br, 0 none);
+  border-bottom: var(--wt-bb, 0 none);
+  border-left: var(--wt-bl, 0 none);
+}
+/* The header label carries AG Grid's own weight and style; restate the layout's on it. */
+.wt-datagrid .ag-header-cell.wt-dg-h-weight .ag-header-cell-text {
+  font-weight: var(--wt-h-weight);
+}
+.wt-datagrid .ag-header-cell.wt-dg-h-italic .ag-header-cell-text {
+  font-style: italic;
+}
+.wt-datagrid .ag-header-cell.wt-dg-h-underline .ag-header-cell-text {
+  text-decoration: underline;
+}
+/* Header alignment. Numeric headers reverse their label, so set the direction explicitly. */
+.wt-datagrid .ag-header-cell.wt-dg-h-left .ag-header-cell-label {
+  flex-direction: row;
+  justify-content: flex-start;
+}
+.wt-datagrid .ag-header-cell.wt-dg-h-center .ag-header-cell-label {
+  flex-direction: row;
+  justify-content: center;
+}
+.wt-datagrid .ag-header-cell.wt-dg-h-right .ag-header-cell-label {
+  flex-direction: row-reverse;
+  justify-content: flex-start;
+}
+/* A header template lists its parts in visual order. */
+.wt-datagrid .ag-header-cell.wt-dg-h-right .wt-dg-hdr .ag-header-cell-label {
+  flex-direction: row;
+  justify-content: flex-end;
 }
 
 /* Cells composed from parts: change arrow, value, data bar, badge. */

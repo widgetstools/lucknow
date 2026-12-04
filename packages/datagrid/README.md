@@ -86,9 +86,11 @@ The grid is vanilla AG Grid, created once and never bound to React state:
   changes. A stream of price updates that leaves the row count alone renders nothing.
 - **The quick filter box is uncontrolled.** Typing goes to the grid's `quickFilterText` (debounced)
   without rendering React, and the box follows the grid when the filter is set through the API.
-- **Formats cost the grid almost nothing.** Bold, italic and alignment are CSS rules scoped to the
-  grid. Number formats install a value formatter on that one column, through the API, and refresh
-  only its cells.
+- **Formats go through column definitions, and only when they change.** Every column setting
+  (styles, borders, number format, header label, icon, cell parts) is part of that column's
+  definition, given to the grid in `columnDefs` and changed with `setGridOption('columnDefs', …)`.
+  A change replaces the definitions once, then refreshes only the changed columns' cells and the
+  header. Navigating, selecting and live updates never touch column definitions.
 
 ### Hiding toolbars
 
@@ -271,10 +273,29 @@ saved with the layout:
 - **Format**: number style, decimals, separators, K/M/B scale, negatives as -1.00 or (1.00), red
   for negatives, a prefix and suffix, and templates.
 
-The grid applies header and cell settings through column definitions (`ColumnSync`: header name,
-tooltip, a header template, a cell renderer), and puts each column's own values back when a
-setting is cleared. Text styles stay in the scoped stylesheet; borders are drawn on a
-pseudo-element, so they never hide the grid's focus and range borders.
+### How column settings reach the grid
+
+Only through grid options. `ColumnSync` turns the layout into each column's definition:
+`headerName`, `headerTooltip`, `headerComponentParams` (the header template), `headerStyle`,
+`headerClass`, `cellStyle`, `cellClassRules`, `cellRenderer` and `valueFormatter`. The grid is
+created with them in `columnDefs`; after that, `bindColumns` applies a layout change with one
+`setGridOption('columnDefs', …)` and refreshes the changed columns. Each column's own values are
+kept and put back when a setting is cleared, and definitions the app sets later get the layout's
+settings again.
+
+Guards against wasted work:
+
+- Definitions are compared by value, so the copies `getColumnDefs()` hands back count as
+  unchanged: nothing is replaced unless the layout asks for something different.
+- The replacement `bindColumns` makes never starts another round.
+- More than `MAX_COLUMN_UPDATES_PER_SECOND` (10) replacements in a second stop it, with an error in
+  the console, rather than freezing the page.
+- `test/columnDefs.test.ts` checks every kind of change: one replacement, none when repeated, none
+  at boot, while idle or while navigating.
+
+Styles are inline (the grid never removes an inline style, so every style the layout manages is
+written, blank when unset). Borders are a layer drawn by `styles.css` from per-side values, so they
+never hide the grid's focus and range borders. The package ships no runtime stylesheet.
 
 ## Theming
 
@@ -295,7 +316,7 @@ To use a different grid theme, pass it in `gridOptions.theme`, e.g. the design s
 
 - `DataGrid` and its props type `DataGridProps`
 - `useDataGrid()` returns `{ api, formats, layouts, openInspector, newRow, exportFileName }` inside `<DataGrid>`
-- Grid Studio: the `StudioModule` and `ColumnInspectorProps` types, `ColumnSync` and `headerTemplate`
+- Grid Studio: the `StudioModule` and `ColumnInspectorProps` types and `headerTemplate`
 - Toolbar pieces: `Toolbar`, `ToolbarButton`, `ToolbarGroup`, `ToolbarSeparator`, `ToolbarSpacer`, `Icons`
 - `ToolbarSwitcher`: the pill and bubble of toolbar switches, if you want them elsewhere
 - The built-in toolbars: `MainToolbar`, `FormatToolbar`, `QuickFilterToolbar`, `EditToolbar`. Hide one with
@@ -306,8 +327,8 @@ To use a different grid theme, pass it in `gridOptions.theme`, e.g. the design s
 - `FormatStore` (its `layout` is the grid's `LayoutController`: `apply(ops)`, `undo()`, `redo()`,
   `undoLabel`, `dirty`, `load(layout)`), plus `LayoutController`, `parseLayout`, `parseOp`, `explainOp` and
   the types `Layout`, `LayoutChange`, `Op` re-exported from `@widgetstools/grid-config`
-- `bindFormats`, `formatCss`, `syncNumberFormatters`, `formatNumber`, `formatTick32`, and the
-  format types `ColumnFormat`, `TextFormat`, `NumberStyle`, `CellBorder`
+- `ColumnSync`, `bindColumns`, `MAX_COLUMN_UPDATES_PER_SECOND`, `cellStyleOf`, `headerStyleOf`,
+  `formatNumber`, `formatTick32`, and the format types `ColumnFormat`, `TextFormat`, `NumberStyle`, `CellBorder`
 - Layouts: `LayoutMenu`, `LayoutSession` (on `useDataGrid().layouts`), `LayoutStore`, `applyGridState`
 - The format presets: `TEMPLATES`, `TEXT_COLORS`, `FILL_COLORS`, `BORDERS`, `FONT_SIZES`, `NUMBER_STYLES`, `autoFormat`
 - `ToolbarMenu`, `MenuItem`, `MenuLabel`, `MenuSeparator`: a toolbar button with a dropdown menu, for your own toolbars
@@ -350,7 +371,8 @@ packages/datagrid/
 ├── src/
 │   ├── DataGrid.tsx          The component: creates the grid, lays out head and body
 │   ├── toolbars/             Toolbar pieces and the four built-in toolbars
-│   ├── format.ts             Column formats: the store, number styles, CSS, formatters
+│   ├── format.ts             Column formats: the store, inline styles, number formatter
+│   ├── columns.ts            Column definitions from the layout, and binding them to the grid
 │   ├── formatPresets.ts      Colors, templates and auto-format for the format toolbar
 │   ├── context.ts            useDataGrid()
 │   ├── useGridState.ts       Grid state hook used by the toolbars

@@ -42,7 +42,7 @@ export function OrderedList<T extends string>({ label, items, value, onChange }:
   };
 
   return (
-    <ul aria-label={label} className="flex flex-col rounded-[var(--radius)] border border-border">
+    <ul aria-label={label} className="flex flex-col overflow-hidden rounded-[var(--radius)] bg-muted/40">
       {order.map((id, i) => {
         const item = byId.get(id)!;
         const on = value.includes(id);
@@ -59,7 +59,7 @@ export function OrderedList<T extends string>({ label, items, value, onChange }:
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => (e.preventDefault(), move(Number(e.dataTransfer.getData('text/plain')), i), setDragging(null))}
             className={cn(
-              'flex h-7 items-center gap-2 px-1.5 text-xs outline-none [&:not(:first-child)]:border-t [&:not(:first-child)]:border-border focus-visible:bg-accent',
+              'flex h-7 items-center gap-2 px-2 text-xs outline-none [&:not(:first-child)]:border-t [&:not(:first-child)]:border-background focus-visible:bg-accent',
               dragging === i && 'opacity-50',
               !on && 'text-muted-foreground',
             )}

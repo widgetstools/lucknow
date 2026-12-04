@@ -187,15 +187,14 @@ describe('DataGrid', () => {
     expect(onRender).not.toHaveBeenCalled();
   });
 
-  it('applies column formats through CSS and a one-column refresh', async () => {
-    const { api, container } = await renderGrid();
+  it('applies column formats through the column definitions, then a one-column refresh', async () => {
+    const { api } = await renderGrid();
     // Focus a price cell, then use the format toolbar: Bold, then two more decimal places.
     act(() => api().setFocusedCell(0, 'price'));
     await nextFrame();
     fireEvent.click(screen.getByRole('button', { name: 'Bold' }));
-    const scope = container.querySelector('.wt-datagrid')!.getAttribute('data-wt-grid')!;
-    const style = document.head.querySelector<HTMLStyleElement>(`style[data-wt-grid-formats="${scope}"]`)!;
-    expect(style.textContent).toContain('.ag-cell[col-id="price"] { font-weight: 700 }');
+    expect(cellStyle(api(), 'price').fontWeight).toBe('700');
+    await waitFor(() => expect(cellEl('price').style.fontWeight).toBe('700'));
 
     fireEvent.click(screen.getByRole('button', { name: 'More decimal places' }));
     fireEvent.click(screen.getByRole('button', { name: 'More decimal places' }));
@@ -211,25 +210,24 @@ describe('DataGrid', () => {
   });
 
   it('formats every column of the selected cells, and headers separately', async () => {
-    const { api, container } = await renderGrid();
+    const { api } = await renderGrid();
     act(() => {
       api().setFocusedCell(0, 'name');
       api().addCellRange({ rowStartIndex: 0, rowEndIndex: 1, columnStart: 'name', columnEnd: 'price' });
     });
     await nextFrame();
     expect(screen.getByLabelText('Selected columns').textContent).toBe('2');
-    const scope = container.querySelector('.wt-datagrid')!.getAttribute('data-wt-grid')!;
-    const css = () => document.head.querySelector(`style[data-wt-grid-formats="${scope}"]`)!.textContent;
 
     fireEvent.click(screen.getByRole('button', { name: 'Underline' }));
-    expect(css()).toContain('.ag-cell[col-id="name"] { text-decoration: underline }');
-    expect(css()).toContain('.ag-cell[col-id="price"] { text-decoration: underline }');
+    expect(cellStyle(api(), 'name').textDecoration).toBe('underline');
+    expect(cellStyle(api(), 'price').textDecoration).toBe('underline');
 
     // Switch to the header and pick a fill color from the menu.
     fireEvent.click(screen.getByRole('button', { name: 'Cells' }));
     fireEvent.click(screen.getByRole('button', { name: 'Fill color' }));
     fireEvent.click(screen.getByRole('menuitemradio', { name: /Accent/ }));
-    expect(css()).toMatch(/\.ag-header-cell\[col-id="price"\] \{ background-color: color-mix/);
+    expect((api().getColumnDef('price')!.headerStyle as Record<string, string>).backgroundColor).toMatch(/^color-mix/);
+    expect(cellStyle(api(), 'price').backgroundColor).toBe('');
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
@@ -242,7 +240,9 @@ describe('DataGrid', () => {
     const node = api().getDisplayedRowAtIndex(0)!;
     await waitFor(() => expect(api().getCellValue({ rowNode: node, colKey: 'price', useFormatter: true })).toBe((228.5).toLocaleString(undefined, { minimumFractionDigits: 2 })));
     expect(screen.getByRole('button', { name: 'Color by sign' }).getAttribute('aria-pressed')).toBe('true');
-    await waitFor(() => expect(document.querySelector('.ag-cell[col-id="price"].wt-fmt-pos')).toBeTruthy());
+    const style = api().getColumnDef('price')!.cellStyle as (p: { value: unknown }) => Record<string, string>;
+    expect(style({ value: 5 }).color).toBe('var(--positive, #16a34a)');
+    expect(style({ value: -5 }).color).toBe('var(--negative, #dc2626)');
 
     // Pick up the price format and paint it onto the name column.
     fireEvent.click(screen.getByRole('button', { name: 'Format painter' }));
@@ -256,29 +256,29 @@ describe('DataGrid', () => {
     const { api, container } = await renderGrid();
     act(() => api().setFocusedCell(0, 'price'));
     await nextFrame();
-    const scope = container.querySelector('.wt-datagrid')!.getAttribute('data-wt-grid')!;
-    const css = () => document.head.querySelector(`style[data-wt-grid-formats="${scope}"]`)!.textContent;
+    const weight = () => cellStyle(api(), 'price').fontWeight ?? '';
     const undo = screen.getByRole('button', { name: 'Undo format change' });
     expect(undo).toHaveProperty('disabled', true);
 
     fireEvent.click(screen.getByRole('button', { name: 'Bold' }));
     expect(undo.getAttribute('title')).toMatch(/^Undo “Price: bold” \(/);
     fireEvent.click(undo);
-    expect(css()).toBe('');
+    expect(weight()).toBe('');
+    await waitFor(() => expect(cellEl('price').style.fontWeight).toBe(''));
     expect(screen.getByRole('button', { name: 'Bold' }).getAttribute('aria-pressed')).toBe('false');
 
     // Redo with the keyboard while the toolbar has focus.
     const toolbar = container.querySelector('[data-toolbar="format"]')!;
     fireEvent.keyDown(toolbar, { key: 'z', metaKey: true, shiftKey: true });
-    expect(css()).toContain('.ag-cell[col-id="price"] { font-weight: 700 }');
+    expect(weight()).toBe('700');
 
     // A bulk change offers its own undo.
     fireEvent.click(screen.getByRole('button', { name: 'More formatting' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Clear all formats' }));
-    expect(css()).toBe('');
+    expect(weight()).toBe('');
     expect(screen.getByRole('status').textContent).toContain('All column formats cleared');
     fireEvent.click(screen.getByRole('button', { name: /^Undo ⌘Z|^Undo Ctrl\+Z/ }));
-    expect(css()).toContain('font-weight: 700');
+    expect(weight()).toBe('700');
     expect(screen.queryByRole('status')).toBeNull();
   });
 
@@ -290,6 +290,10 @@ describe('DataGrid', () => {
     expect(root.getAttribute('data-ag-theme-mode')).toBe('dark');
   });
 });
+
+/** The column's cell style, as its definition gives it to the grid. */
+const cellStyle = (api: GridApi, colId: string) => (api.getColumnDef(colId)?.cellStyle ?? {}) as Record<string, string>;
+const cellEl = (colId: string) => document.querySelector<HTMLElement>(`.ag-cell[col-id="${colId}"]`)!;
 
 const formatted = (n: number, decimals: number) =>
   new Intl.NumberFormat(undefined, { useGrouping: false, minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(n);

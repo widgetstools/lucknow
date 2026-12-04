@@ -16,7 +16,7 @@ export function ColorField({ label, value, swatches, onChange }: { label: string
   return (
     <Popover onOpenChange={(open) => open && setDraft(named ? '' : (value ?? ''))}>
       <PopoverTrigger asChild>
-        <Button variant="outline" className="w-full justify-start font-normal" aria-label={`${label}: ${named?.label ?? value ?? 'Default'}`}>
+        <Button variant="field" className="w-full justify-start" aria-label={`${label}: ${named?.label ?? value ?? 'Default'}`}>
           <span className={cn('size-3 shrink-0 rounded-[var(--radius)] border border-border', !value && 'bg-[linear-gradient(135deg,transparent_45%,var(--border)_45%,var(--border)_55%,transparent_55%)]')} style={value ? { background: value } : undefined} />
           <span className="truncate" title={named ? undefined : value}>
             {named?.label ?? (value ? 'Custom' : 'Default')}

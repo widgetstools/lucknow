@@ -1,6 +1,34 @@
-import type { ColDef, GridApi, ICellRendererComp, ICellRendererParams } from 'ag-grid-community';
+import type {
+  CellClassParams,
+  ColDef,
+  Column,
+  ColGroupDef,
+  GridApi,
+  HeaderClassParams,
+  ICellRendererComp,
+  ICellRendererParams,
+} from 'ag-grid-community';
 
-import { HEADER_PARTS, type CellPart, type ColumnLayout, type HeaderIcon, type HeaderPart, type HeaderSettings } from '@widgetstools/grid-config';
+import {
+  HEADER_PARTS,
+  type CellPart,
+  type ColumnFormat,
+  type ColumnLayout,
+  type HeaderIcon,
+  type HeaderPart,
+  type HeaderSettings,
+} from '@widgetstools/grid-config';
+
+import {
+  cellClassesOf,
+  cellStyleOf,
+  headerClassesOf,
+  headerStyleOf,
+  numberFormatter,
+  writesNumbers,
+  type FormatStore,
+  type InlineStyle,
+} from './format';
 
 /** Lucide paths (24×24, stroked) for the header icons a layout may name. */
 const ICON_PATHS: Record<HeaderIcon, string> = {
@@ -128,21 +156,57 @@ function makePartsRenderer(partsOf: PartsSource) {
   };
 }
 
-const KEYS = ['headerName', 'headerTooltip', 'headerComponentParams', 'cellRenderer'] as const;
+/** The column definition keys the layout manages; everything else is the column's own. */
+const KEYS = [
+  'headerName',
+  'headerTooltip',
+  'headerComponentParams',
+  'headerStyle',
+  'headerClass',
+  'cellRenderer',
+  'cellStyle',
+  'cellClassRules',
+  'valueFormatter',
+] as const;
 type Key = (typeof KEYS)[number];
 type Patch = Partial<Pick<ColDef, Key>>;
 
+type StyleSource = ColDef['cellStyle'] | ColDef['headerStyle'];
+
+/** Our values win; blank ones clear what we set before without hiding the column's own. */
+function mergeStyle(own: object | null | undefined, ours: InlineStyle): InlineStyle {
+  const out: InlineStyle = {};
+  for (const [k, v] of Object.entries(ours)) if (v === '') out[k] = '';
+  Object.assign(out, own ?? {});
+  for (const [k, v] of Object.entries(ours)) if (v !== '') out[k] = v;
+  return out;
+}
+
+const classList = (c: unknown): string[] => (Array.isArray(c) ? c : typeof c === 'string' ? c.split(/\s+/).filter(Boolean) : []);
+
 /**
- * Keeps column definitions in step with the layout's header and cell settings: header label,
- * tooltip and template, and the composed cell renderer. Remembers each column's own values, so
- * clearing a setting puts them back.
+ * Builds each column's definition from the layout: header label, tooltip and template, header and
+ * cell styles and classes, number formatter and composed cell renderer. The grid gets them through
+ * grid options only: `columnDefs` when it is created, `setGridOption('columnDefs', …)` after.
+ *
+ * Remembers each column's own values, so clearing a setting puts them back. Comparisons are by
+ * value, so the copies `getColumnDefs()` hands back count as unchanged: a definition is replaced
+ * only when the layout asks for something different.
  */
 export class ColumnSync {
   private readonly originals = new Map<string, Patch>();
   private readonly applied = new Map<string, Patch>();
+  /** Columns whose styles we have set, so clearing them writes blanks (the grid never removes a style). */
+  private readonly styled = new Set<string>();
+  private readonly headerStyled = new Set<string>();
+  /** Callbacks per column, made once per own value so they keep their identity across updates. */
+  private readonly callbacks = new Map<string, { own: unknown; fn: unknown }>();
   private readonly renderer: ReturnType<typeof makePartsRenderer>;
 
-  constructor(private readonly columnOf: (colId: string) => ColumnLayout | undefined) {
+  constructor(
+    private readonly columnOf: (colId: string) => ColumnLayout | undefined,
+    private readonly store?: FormatStore,
+  ) {
     this.renderer = makePartsRenderer((id) => columnOf(id)?.cells?.parts);
   }
 
@@ -152,16 +216,72 @@ export class ColumnSync {
     return own && 'headerName' in own ? own.headerName : undefined;
   }
 
+  /** Whether the layout gives the column a label of its own. */
+  hasLabel(colId: string): boolean {
+    return !!this.columnOf(colId)?.header?.label;
+  }
+
+  private callback<T>(key: string, own: unknown, make: () => T): T {
+    const hit = this.callbacks.get(key);
+    if (hit && hit.own === own) return hit.fn as T;
+    const fn = make();
+    this.callbacks.set(key, { own, fn });
+    return fn;
+  }
+
+  private format(id: string): ColumnFormat | undefined {
+    return this.columnOf(id)?.format;
+  }
+
   /** What the layout wants for a column, given the column's own definition. */
   private wanted(id: string, own: Patch): Patch {
     const column = this.columnOf(id);
+    const f = column?.format;
+    const h = f?.header;
     const want: Patch = {};
-    const h = column?.header;
-    if (h?.label) want.headerName = h.label;
-    if (h?.tooltip) want.headerTooltip = h.tooltip;
-    const template = headerTemplate(h);
+    const settings = column?.header;
+    if (settings?.label) want.headerName = settings.label;
+    if (settings?.tooltip) want.headerTooltip = settings.tooltip;
+    const template = headerTemplate(settings);
     if (template) want.headerComponentParams = { ...own.headerComponentParams, template };
     if (column?.cells?.parts) want.cellRenderer = this.renderer;
+
+    if (this.store && writesNumbers(f)) {
+      const store = this.store;
+      want.valueFormatter = this.callback(`vf:${id}`, own.valueFormatter, () => numberFormatter(store, own.valueFormatter));
+    }
+
+    // Cell styles. Sign colors depend on the value, and so does a column's own style callback.
+    if (f) this.styled.add(id);
+    if (this.styled.has(id)) {
+      const ownStyle = own.cellStyle as StyleSource;
+      if (f?.signColors || typeof ownStyle === 'function') {
+        want.cellStyle = this.callback(`cs:${id}`, ownStyle, () => (p: CellClassParams) => {
+          const base = typeof ownStyle === 'function' ? ownStyle(p as never) : ownStyle;
+          return mergeStyle(base, cellStyleOf(this.format(id), p.value));
+        });
+      } else {
+        want.cellStyle = mergeStyle(ownStyle as object | undefined, cellStyleOf(f, undefined));
+      }
+    }
+    // A class rule, not cellClass: the grid removes a rule's class when the rule turns false.
+    if (this.styled.has(id)) {
+      want.cellClassRules = {
+        ...own.cellClassRules,
+        'wt-dg-bordered': this.callback(`cr:${id}`, null, () => () => cellClassesOf(this.format(id)).includes('wt-dg-bordered')),
+      };
+    }
+
+    if (h) this.headerStyled.add(id);
+    if (this.headerStyled.has(id)) {
+      const ownStyle = own.headerStyle as StyleSource;
+      want.headerStyle =
+        typeof ownStyle === 'function'
+          ? this.callback(`hs:${id}`, ownStyle, () => (p: HeaderClassParams) => mergeStyle(ownStyle(p as never), headerStyleOf(this.format(id)?.header)))
+          : mergeStyle(ownStyle, headerStyleOf(h));
+    }
+    const headerClasses = headerClassesOf(h);
+    if (headerClasses.length) want.headerClass = withHeaderClasses(own.headerClass, headerClasses, (make) => this.callback(`hc:${id}`, own.headerClass, make));
     return want;
   }
 
@@ -195,12 +315,130 @@ export class ColumnSync {
     }
     return out;
   }
+
+  /** Every definition in a list (groups included), or the same list when nothing changes. */
+  defs<TData>(list: (ColDef<TData> | ColGroupDef<TData>)[]): (ColDef<TData> | ColGroupDef<TData>)[] {
+    let changed = false;
+    const next = list.map((d): ColDef<TData> | ColGroupDef<TData> => {
+      let out: ColDef<TData> | ColGroupDef<TData>;
+      if ('children' in d && Array.isArray(d.children)) {
+        const children = this.defs(d.children);
+        out = children === d.children ? d : { ...d, children };
+      } else {
+        out = this.def(d as ColDef<TData>);
+      }
+      if (out !== d) changed = true;
+      return out;
+    });
+    return changed ? next : list;
+  }
 }
 
+type HeaderClassFn = (p: HeaderClassParams) => string[];
+
+/** The column's own header classes plus ours, as a list, or a callback when the column's own is one. */
+function withHeaderClasses(
+  own: ColDef['headerClass'],
+  ours: string[],
+  cached: (make: () => HeaderClassFn) => HeaderClassFn,
+): ColDef['headerClass'] {
+  if (typeof own === 'function') return cached(() => (p: HeaderClassParams) => [...classList(own(p)), ...ours]);
+  return [...classList(own), ...ours];
+}
+
+/** Value equality for column definition values: plain objects and arrays by content, the rest by identity. */
 function same(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
   const ka = Object.keys(a);
   const kb = Object.keys(b);
-  return ka.length === kb.length && ka.every((k) => (a as Record<string, unknown>)[k] === (b as Record<string, unknown>)[k]);
+  return ka.length === kb.length && ka.every((k) => same((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+}
+
+/**
+ * More replacements than this in a second, each one answering the grid's own `newColumnsLoaded`,
+ * means the definitions never settle: an update loop.
+ */
+export const MAX_COLUMN_UPDATES_PER_SECOND = 10;
+
+/**
+ * Keeps the grid's column definitions in step with the layout, through grid options only. A layout
+ * change replaces the definitions once (when they differ), then refreshes just the changed columns'
+ * cells and the header. Column definitions the app sets later get the layout's settings back.
+ *
+ * Guarded against update loops. The replacement it makes never starts another round. And a loop can
+ * only run through `newColumnsLoaded`, so replacements made in answer to it are counted: more than
+ * {@link MAX_COLUMN_UPDATES_PER_SECOND} in a second stop those, with an error. Layout changes (people
+ * editing columns, however fast) are never counted or held back.
+ */
+export function bindColumns<TData>(api: GridApi<TData>, store: FormatStore, sync: ColumnSync): () => void {
+  let syncing = false;
+  let tripped = false;
+  let recent: number[] = [];
+
+  /** Replaces the definitions when the layout wants something else. Returns whether it did. */
+  const apply = (): boolean => {
+    if (syncing || api.isDestroyed()) return false;
+    const defs = api.getColumnDefs();
+    if (!defs) return false;
+    const next = sync.defs(defs);
+    if (next === defs) return false;
+    syncing = true;
+    try {
+      api.setGridOption('columnDefs', next);
+    } finally {
+      syncing = false;
+    }
+    return true;
+  };
+
+  const onNewColumns = () => {
+    if (tripped || syncing) return;
+    if (!apply()) return;
+    const now = performance.now();
+    recent = recent.filter((t) => now - t < 1000);
+    recent.push(now);
+    if (recent.length >= MAX_COLUMN_UPDATES_PER_SECOND) {
+      tripped = true;
+      console.error(
+        `[datagrid] Column definitions did not settle: replaced ${MAX_COLUMN_UPDATES_PER_SECOND} times in a second after ` +
+          'the grid loaded new columns. Stopped re-applying layout settings to new columns; layout changes still apply.',
+      );
+    }
+  };
+
+  const unsubscribe = store.subscribe((change) => {
+    if (api.isDestroyed()) return;
+    apply();
+    // Styles and formats are read as cells and headers render: repaint only what changed.
+    const columns = change.columns.filter((id) => api.getColumn(id));
+    if (!columns.length) return;
+    api.refreshCells({ columns, force: true });
+    api.refreshHeader();
+  });
+  api.addEventListener('newColumnsLoaded', onNewColumns);
+
+  return () => {
+    unsubscribe();
+    if (!api.isDestroyed()) api.removeEventListener('newColumnsLoaded', onNewColumns);
+  };
+}
+
+/** AG Grid's name for a column with no `headerName`: its field in words ("orderId" → "Order Id"). */
+function humanize(field: string): string {
+  return field
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z])([a-z])/g, '$1 $2$3')
+    .replace(/\./g, ' ')
+    .split(' ')
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
+/** The column's own name, as the grid would show it without a label from the layout. */
+export function ownColumnName(sync: ColumnSync, column: Column): string {
+  const id = column.getColId();
+  const def = column.getColDef();
+  return sync.ownName(id) ?? (sync.hasLabel(id) ? humanize(def.field ?? id) : (def.headerName ?? humanize(def.field ?? id)));
 }

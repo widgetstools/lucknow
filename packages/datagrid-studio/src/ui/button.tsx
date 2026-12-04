@@ -14,6 +14,7 @@ export const buttonVariants = cva(
         outline: 'border border-border bg-background hover:bg-accent hover:text-accent-foreground',
         ghost: 'hover:bg-accent hover:text-accent-foreground',
         secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
+        field: 'border border-input bg-muted font-normal hover:border-ring/60',
       },
       size: {
         default: 'h-7 px-2.5',

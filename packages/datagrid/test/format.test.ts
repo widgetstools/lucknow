@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { FormatStore, formatCss, formatNumber, formatTick32 } from '../src/format';
+import { FormatStore, cellClassesOf, cellStyleOf, formatNumber, formatTick32, headerClassesOf, headerStyleOf } from '../src/format';
 
 describe('FormatStore', () => {
   it('merges patches, drops unset keys and says which columns changed', () => {
@@ -75,44 +75,38 @@ describe('richer number formats', () => {
   });
 });
 
-describe('formatCss', () => {
+describe('inline styles and classes', () => {
   it('writes weight, family, case and dashed borders on chosen sides', () => {
-    const store = new FormatStore();
-    store.update('qty', { weight: 600, fontFamily: 'mono', textCase: 'upper', border: ['top', 'bottom'], borderWidth: 2, borderStyle: 'dashed', borderColor: '#f00' });
-    store.updateHeader('qty', { border: 'all' });
-    const css = formatCss(store, 's');
-    expect(css).toContain('font-weight: 600; font-family: var(--wt-font-mono, ui-monospace, monospace); text-transform: uppercase');
-    expect(css).toContain('border-top: 2px dashed #f00; border-bottom: 2px dashed #f00 }');
-    expect(css).toContain('.ag-header-cell[col-id="qty"]::before {');
+    const s = cellStyleOf({ weight: 600, fontFamily: 'mono', textCase: 'upper', border: ['top', 'bottom'], borderWidth: 2, borderStyle: 'dashed', borderColor: '#f00' }, 1);
+    expect(s).toMatchObject({ fontWeight: '600', fontFamily: 'var(--wt-font-mono, ui-monospace, monospace)', textTransform: 'uppercase' });
+    expect(s).toMatchObject({ '--wt-bt': '2px dashed #f00', '--wt-bb': '2px dashed #f00', '--wt-bl': '', '--wt-br': '' });
+    expect(cellClassesOf({ border: 'left' })).toEqual(['wt-dg-bordered']);
+    expect(cellClassesOf({ bold: true })).toEqual([]);
   });
 
-  it('styles headers apart from cells, and adds sign-color rules', () => {
-    const store = new FormatStore();
-    store.updateHeader('qty', { align: 'right', bold: true });
-    store.update('pnl', { signColors: true, border: 'left', fontSize: 14 });
-    const css = formatCss(store, 's');
-    expect(css).toContain('[data-wt-grid="s"] .ag-header-cell[col-id="qty"] .ag-header-cell-label { flex-direction: row-reverse; justify-content: flex-start }');
-    expect(css).toContain('.ag-header-cell[col-id="qty"] .ag-header-cell-text { font-weight: 700 }');
-    expect(css).toContain('.ag-cell[col-id="pnl"] { font-size: 14px }');
-    expect(css).toContain('.ag-cell[col-id="pnl"]::after { content: \'\'; position: absolute; inset: 0; pointer-events: none; border-left: 1px solid');
-    expect(css).toContain('.ag-cell[col-id="pnl"].wt-fmt-neg { color: var(--negative');
+  it('names every key it manages, so a cleared format clears the cell', () => {
+    const cleared = cellStyleOf(undefined, 1);
+    expect(Object.values(cleared).every((v) => v === '')).toBe(true);
+    expect(Object.keys(cleared)).toEqual(Object.keys(cellStyleOf({ bold: true, align: 'right' }, 1)));
+    expect(cellStyleOf({ bold: true, align: 'right' }, 1)).toMatchObject({ fontWeight: '700', textAlign: 'right', justifyContent: 'flex-end' });
   });
 
+  it('colors numbers by sign, over the column color', () => {
+    const f = { signColors: true, color: '#123' };
+    expect(cellStyleOf(f, -2).color).toBe('var(--negative, #dc2626)');
+    expect(cellStyleOf(f, 3).color).toBe('var(--positive, #16a34a)');
+    expect(cellStyleOf(f, 0).color).toBe('#123');
+    expect(cellStyleOf(f, 'x').color).toBe('#123');
+  });
 
-  it('writes one scoped rule per column with text styles, and none for number-only formats', () => {
-    const store = new FormatStore();
-    store.update('price', { bold: true, align: 'right' });
-    store.update('notional', { italic: true });
-    store.update('qty', { decimals: 1 });
-    expect(formatCss(store, ':r1:').split('\n')).toEqual([
-      '[data-wt-grid=":r1:"] .ag-cell[col-id="price"] { font-weight: 700; text-align: right; justify-content: flex-end }',
-      '[data-wt-grid=":r1:"] .ag-cell[col-id="notional"] { font-style: italic }',
+  it('styles headers with flag classes for the label and alignment', () => {
+    expect(headerClassesOf({ align: 'right', bold: true, italic: true, border: 'all' })).toEqual([
+      'wt-dg-h-weight',
+      'wt-dg-h-italic',
+      'wt-dg-h-right',
+      'wt-dg-bordered',
     ]);
-  });
-
-  it('escapes quotes in column ids', () => {
-    const store = new FormatStore();
-    store.update('a"b', { bold: true });
-    expect(formatCss(store, 's')).toContain('[col-id="a\\"b"]');
+    expect(headerStyleOf({ bold: true })).toMatchObject({ fontWeight: '700', '--wt-h-weight': '700' });
+    expect(headerStyleOf(undefined)['--wt-h-weight']).toBe('');
   });
 });

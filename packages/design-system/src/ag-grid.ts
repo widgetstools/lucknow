@@ -13,7 +13,7 @@ export const agGridBaseParams: AgGridParams = {
   fontFamily: fonts.sans,
   fontSize: fontSize.sm,
   headerFontSize: fontSize.sm,
-  headerFontWeight: 500,
+  headerFontWeight: 600,
   spacing: 5,
   borderRadius: px(radius.base),
   wrapperBorderRadius: px(radius.base),
@@ -21,7 +21,9 @@ export const agGridBaseParams: AgGridParams = {
   checkboxBorderRadius: px(radius.base),
   inputBorderRadius: px(radius.base),
   iconSize: 14,
-  headerColumnResizeHandleHeight: '40%',
+  // Every header cell gets a full-height divider lining up with the column borders below it.
+  headerColumnBorderHeight: '100%',
+  headerColumnResizeHandleHeight: '100%',
   headerColumnResizeHandleWidth: 1,
 };
 
@@ -49,9 +51,14 @@ function colorParams(c: SemanticColors, sh: Shadows, scheme: ColorScheme | 'inhe
     sideBarBackgroundColor: c['grid-chrome'],
     panelBackgroundColor: c.popover,
 
-    // Flat and dense: faint row lines, a neutral hover, selection tinted with the accent.
-    rowBorder: { color: { ref: 'borderColor', mix: 0.55 } },
-    headerRowBorder: { color: c.border },
+    // A spreadsheet grid: row lines and column dividers in the border color, a header set apart by
+    // its own background and a stronger rule, a neutral hover, selection tinted with the accent.
+    rowBorder: { color: c.border },
+    columnBorder: { color: c.border },
+    headerColumnBorder: { color: c.border },
+    headerColumnResizeHandleColor: c.border,
+    headerRowBorder: { color: { ref: 'foregroundColor', mix: 0.28 } },
+    pinnedColumnBorder: { color: { ref: 'foregroundColor', mix: 0.28 } },
     rowHoverColor: { ref: 'foregroundColor', mix: 0.045 },
     selectedRowBackgroundColor: { ref: 'accentColor', mix: 0.12 },
     iconColor: c['muted-foreground'],

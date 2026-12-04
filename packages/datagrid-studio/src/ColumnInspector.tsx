@@ -7,9 +7,6 @@ import {
   NUMBER_STYLES,
   TEMPLATES,
   columnLayoutSchema,
-  diffLayouts,
-  emptyLayout,
-  formatNumber,
   type CellPart,
   type ColumnFormat,
   type ColumnLayout,
@@ -19,29 +16,49 @@ import {
   type HeaderPatch,
   type LayoutController,
   type Op,
+  type TextFormat,
   type TextPatch,
 } from '@widgetstools/grid-config';
-import { X } from 'lucide-react';
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  ArrowLeft,
+  Braces,
+  Clock,
+  DollarSign,
+  Flag,
+  Hash,
+  Lock,
+  MoreHorizontal,
+  Percent,
+  RotateCcw,
+  Sparkles,
+  Star,
+  TrendingDown,
+  TrendingUp,
+  TriangleAlert,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 
 import { AlignField } from './composites/align-field';
 import { BorderEditor } from './composites/border-editor';
-import { ChangeList } from './composites/change-list';
 import { ColorField } from './composites/color-field';
 import { CommitInput } from './composites/commit-input';
-import { FieldRow } from './composites/field-row';
+import { FieldRow, Section } from './composites/field-row';
 import { OrderedList } from './composites/ordered-list';
 import { Stepper } from './composites/stepper';
 import { StyleFields } from './composites/style-fields';
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from './ui/accordion';
+import { columnChanges, type ColumnChange } from './lib/changes';
 import { Button } from './ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from './ui/sheet';
 import { Switch } from './ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 import { Textarea } from './ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
-import { TooltipProvider } from './ui/tooltip';
+import { Tooltip, TooltipProvider } from './ui/tooltip';
 
 export interface InspectorColumn {
   id: string;
@@ -61,31 +78,35 @@ export interface ColumnInspectorProps {
 
 const HEADER_PART_LABELS: Record<HeaderPart, string> = { label: 'Label and icon', sort: 'Sort indicator', filter: 'Filter button', menu: 'Menu button' };
 const CELL_PART_LABELS: Record<CellPart, string> = { change: 'Change arrow', value: 'Value', bar: 'Data bar', badge: 'Change badge' };
-const ICON_LABELS: Record<HeaderIcon, string> = {
-  dollar: 'Dollar',
-  percent: 'Percent',
-  hash: 'Hash',
-  clock: 'Clock',
-  flag: 'Flag',
-  star: 'Star',
-  alert: 'Alert',
-  trendUp: 'Trend up',
-  trendDown: 'Trend down',
-  lock: 'Lock',
+const ICONS: Record<HeaderIcon, { label: string; Icon: LucideIcon }> = {
+  dollar: { label: 'Dollar', Icon: DollarSign },
+  percent: { label: 'Percent', Icon: Percent },
+  hash: { label: 'Hash', Icon: Hash },
+  clock: { label: 'Clock', Icon: Clock },
+  flag: { label: 'Flag', Icon: Flag },
+  star: { label: 'Star', Icon: Star },
+  alert: { label: 'Alert', Icon: TriangleAlert },
+  trendUp: { label: 'Trend up', Icon: TrendingUp },
+  trendDown: { label: 'Trend down', Icon: TrendingDown },
+  lock: { label: 'Lock', Icon: Lock },
 };
 const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
-const SAMPLE = -1234567.891;
+const NONE = 'none';
+
+type View = 'cells' | 'header' | 'json';
 
 /**
- * The column inspector: header, cells and number format for one column, docked beside the grid.
- * Every control makes one layout operation, so ⌘Z undoes it and the layout menu can save it.
+ * The column sheet: everything about one column's look, over the right edge of the grid. Cells and
+ * Header have the same sections (text, fill and alignment, borders, parts), led by what only they
+ * have: number format for cells, label and icon for headers. Every control is one layout operation,
+ * applied at once, so ⌘Z undoes it and Save in the layout menu keeps it.
  */
 export function ColumnInspector({ controller, columns, colId, onColumnChange, onClose }: ColumnInspectorProps) {
   useSyncExternalStore(controller.subscribe, () => controller.version);
-  // Keyboard users land in the inspector when it opens.
-  const root = useRef<HTMLElement>(null);
-  useEffect(() => root.current?.querySelector<HTMLElement>('[role="tab"][data-state="active"]')?.focus(), []);
+  const [view, setView] = useState<View>('cells');
+  const body = useRef<HTMLDivElement>(null);
   const column = columns.find((c) => c.id === colId) ?? { id: colId, name: colId };
+  const numeric = column.type == null || column.type === 'number';
   const layout: ColumnLayout = controller.layout.columns[colId] ?? {};
   const format = layout.format;
   const ids = [colId];
@@ -93,194 +114,249 @@ export function ColumnInspector({ controller, columns, colId, onColumnChange, on
   const cells = (patch: FormatPatch) => apply({ op: 'format.update', columns: ids, patch });
   const header = (patch: TextPatch) => apply({ op: 'format.updateHeader', columns: ids, patch });
   const settings = (patch: HeaderPatch) => apply({ op: 'header.update', columns: ids, patch });
+  const changes = columnChanges(controller.saved.columns[colId], layout);
 
-  const nameOf = (id: string) => columns.find((c) => c.id === id)?.name ?? id;
-  const only = (l: typeof controller.layout) => ({ ...emptyLayout(), columns: l.columns[colId] ? { [colId]: l.columns[colId]! } : {} });
-  const changes = diffLayouts(only(controller.saved), only(controller.layout), { columnName: nameOf });
+  // A different column starts at the top.
+  useEffect(() => {
+    body.current?.scrollTo?.({ top: 0 });
+  }, [colId]);
 
-  // ⌘Z / ⇧⌘Z (Ctrl+Z / Ctrl+Y) undo and redo while focus is in the inspector; Escape closes it.
+  // ⌘Z / ⇧⌘Z (Ctrl+Z / Ctrl+Y) undo and redo while focus is in the sheet, outside text fields.
   const onKeyDown = (e: React.KeyboardEvent) => {
+    if ((e.target as HTMLElement).matches('input, textarea')) return;
     const mod = MAC ? e.metaKey : e.ctrlKey;
-    const target = e.target as HTMLElement;
-    if (target.matches('input, textarea')) return;
-    if (mod && e.key.toLowerCase() === 'z') {
+    const key = e.key.toLowerCase();
+    if (mod && (key === 'z' || key === 'y')) {
       e.preventDefault();
-      if (e.shiftKey) controller.redo();
+      if (key === 'y' || e.shiftKey) controller.redo();
       else controller.undo();
-    } else if (mod && e.key.toLowerCase() === 'y') {
-      e.preventDefault();
-      controller.redo();
-    } else if (e.key === 'Escape' && !e.defaultPrevented) {
-      onClose();
     }
   };
 
   return (
     <TooltipProvider delayDuration={400}>
-      <aside
-        ref={root}
-        aria-label={`Customize ${column.name}`}
-        onKeyDown={onKeyDown}
-        className="flex h-full w-[300px] shrink-0 flex-col border-l border-border bg-background text-foreground"
-      >
-        <header className="flex h-10 shrink-0 items-center gap-1.5 border-b border-border pl-3 pr-1.5">
-          <Select value={colId} onValueChange={onColumnChange}>
-            <SelectTrigger aria-label="Column" className="h-7 border-transparent px-1.5 text-sm font-medium hover:bg-accent">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {columns.map((c) => (
-                <SelectItem key={c.id} value={c.id}>
-                  {c.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button variant="ghost" size="icon" aria-label="Close inspector" onClick={onClose}>
-            <X />
-          </Button>
-        </header>
+      <Sheet open onOpenChange={(open) => !open && onClose()}>
+        <SheetContent
+          aria-label={`Customize ${column.name}`}
+          onKeyDown={onKeyDown}
+          onOpenAutoFocus={(e) => {
+            // Land on the Cells / Header switch rather than the first button.
+            e.preventDefault();
+            const root = e.currentTarget as HTMLElement | null;
+            requestAnimationFrame(() => root?.querySelector<HTMLElement>('[role="tab"][data-state="active"]')?.focus());
+          }}
+          onEscapeKeyDown={(e) => {
+            // In a text field, Escape puts the text back first; the next Escape closes the sheet.
+            if ((e.target as HTMLElement).matches('input, textarea')) e.preventDefault();
+          }}
+        >
+          <SheetTitle>Customize {column.name}</SheetTitle>
+          <SheetDescription>Changes apply to the grid as you make them. Undo with {MAC ? '⌘Z' : 'Ctrl+Z'}.</SheetDescription>
 
-        <Tabs defaultValue="header" className="flex-1">
-          <TabsList>
-            <TabsTrigger value="header">Header</TabsTrigger>
-            <TabsTrigger value="cells">Cells</TabsTrigger>
-            <TabsTrigger value="format">Format</TabsTrigger>
-            <TabsTrigger value="json">JSON</TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="header">
-            <Sections ids={['label', 'icon', 'parts']}>
-              <Section id="label" title="Label">
-                <TextRow label="Text" value={layout.header?.label} placeholder={column.name} onCommit={(v) => settings({ label: v.trim() || null })} />
-                <TextRow label="Tooltip" value={layout.header?.tooltip} placeholder="None" onCommit={(v) => settings({ tooltip: v.trim() || null })} />
-                <StyleFields value={format?.header} onPatch={header} />
-                <FieldRow label="Fill" changed={!!format?.header?.background} onReset={() => header({ background: null })}>
-                  <ColorField label="Header fill" value={format?.header?.background} swatches={FILL_COLORS} onChange={(c) => header({ background: c ?? null })} />
-                </FieldRow>
-                <AlignField value={format?.header?.align} onChange={(align) => header({ align })} />
-              </Section>
-              <Section id="icon" title="Icon">
-                <FieldRow label="Position" changed={!!layout.header?.icon} onReset={() => settings({ icon: null })}>
-                  <ToggleGroup
-                    type="single"
-                    aria-label="Icon position"
-                    value={layout.header?.icon?.position ?? 'none'}
-                    onValueChange={(v) => v && settings({ icon: v === 'none' ? null : { name: layout.header?.icon?.name ?? 'dollar', position: v as 'before' | 'after' } })}
-                  >
-                    <ToggleGroupItem value="none">None</ToggleGroupItem>
-                    <ToggleGroupItem value="before">Before</ToggleGroupItem>
-                    <ToggleGroupItem value="after">After</ToggleGroupItem>
-                  </ToggleGroup>
-                </FieldRow>
-                <FieldRow label="Icon">
-                  <Select
-                    disabled={!layout.header?.icon}
-                    value={layout.header?.icon?.name ?? 'dollar'}
-                    onValueChange={(v) => layout.header?.icon && settings({ icon: { ...layout.header.icon, name: v as HeaderIcon } })}
-                  >
-                    <SelectTrigger aria-label="Icon">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {HEADER_ICONS.map((i) => (
-                        <SelectItem key={i} value={i}>
-                          {ICON_LABELS[i]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </FieldRow>
-              </Section>
-              <Section id="parts" title="Header parts" changed={!!layout.header?.parts} onReset={() => settings({ parts: null })}>
-                <OrderedList
-                  label="Header parts"
-                  items={HEADER_PARTS.map((id) => ({ id, label: HEADER_PART_LABELS[id], locked: id === 'label' }))}
-                  value={layout.header?.parts ?? HEADER_PARTS}
-                  onChange={(parts) => settings({ parts: parts.join() === HEADER_PARTS.join() ? null : parts })}
-                />
-              </Section>
-            </Sections>
-          </TabsContent>
-
-          <TabsContent value="cells">
-            <Sections ids={['text', 'fill', 'borders', 'parts']}>
-              <Section id="text" title="Text">
-                <StyleFields value={format} onPatch={cells} />
-              </Section>
-              <Section id="fill" title="Fill and alignment">
-                <FieldRow label="Fill" changed={!!format?.background} onReset={() => cells({ background: null })}>
-                  <ColorField label="Cell fill" value={format?.background} swatches={FILL_COLORS} onChange={(c) => cells({ background: c ?? null })} />
-                </FieldRow>
-                <AlignField value={format?.align} onChange={(align) => cells({ align })} />
-              </Section>
-              <Section id="borders" title="Borders">
-                <BorderEditor value={format} onPatch={cells} />
-              </Section>
-              <Section id="parts" title="Cell parts" changed={!!layout.cells?.parts} onReset={() => apply({ op: 'cells.setParts', columns: ids, parts: null })}>
-                <OrderedList
-                  label="Cell parts"
-                  items={CELL_PARTS.map((id) => ({ id, label: CELL_PART_LABELS[id], locked: id === 'value' }))}
-                  value={layout.cells?.parts ?? ['value']}
-                  onChange={(parts) => apply({ op: 'cells.setParts', columns: ids, parts })}
-                />
-              </Section>
-            </Sections>
-          </TabsContent>
-
-          <TabsContent value="format">
-            <NumberFormat format={format} isNumber={column.type == null || column.type === 'number'} onPatch={cells} onSet={(f) => apply({ op: 'format.set', columns: ids, format: f })} />
-          </TabsContent>
-
-          <TabsContent value="json" className="p-3">
-            <JsonEditor value={layout} onApply={(column) => apply({ op: 'column.set', columns: ids, column })} />
-          </TabsContent>
-        </Tabs>
-
-        <footer className="flex h-11 shrink-0 items-center gap-1.5 border-t border-border px-3">
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button variant="ghost" size="sm" className="-ml-2 text-muted-foreground" disabled={!changes.length}>
-                {changes.length > 0 && <span className="size-1.5 rounded-full bg-primary" aria-hidden />}
-                {changes.length ? `${changes.length} unsaved change${changes.length === 1 ? '' : 's'}` : 'Saved'}
+          <header className="flex h-11 shrink-0 items-center gap-1 border-b border-border bg-card px-2">
+            <Select value={colId} onValueChange={onColumnChange}>
+              <SelectTrigger aria-label="Column" className="h-7 w-auto min-w-0 max-w-[200px] gap-1.5 bg-transparent px-2 text-sm font-semibold">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {columns.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <span className="flex-1" />
+            <PresetsMenu disabled={!numeric} onPick={(f) => apply({ op: 'format.set', columns: ids, format: { ...f, header: format?.header } })} />
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" aria-label="More column actions" title="More">
+                  <MoreHorizontal />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => setView('json')}>
+                  <Braces /> Edit as JSON
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem disabled={!controller.layout.columns[colId]} onSelect={() => apply({ op: 'column.reset', columns: ids })}>
+                  <RotateCcw /> Reset column
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Tooltip content="Close (Esc)">
+              <Button variant="ghost" size="icon" aria-label="Close" onClick={onClose}>
+                <X />
               </Button>
-            </PopoverTrigger>
-            <PopoverContent side="top" className="w-64">
-              <ChangeList changes={changes} />
-            </PopoverContent>
-          </Popover>
-          <span className="flex-1" />
-          <Button variant="outline" disabled={!controller.layout.columns[colId]} onClick={() => apply({ op: 'column.reset', columns: ids })}>
-            Reset column
-          </Button>
-          <Button onClick={onClose}>Done</Button>
-        </footer>
-      </aside>
+            </Tooltip>
+          </header>
+
+          <div ref={body} className="min-h-0 flex-1 overflow-y-auto">
+            {view === 'json' ? (
+              <JsonView value={layout} onBack={() => setView('cells')} onApply={(c) => apply({ op: 'column.set', columns: ids, column: c })} />
+            ) : (
+              <Tabs value={view} onValueChange={(v) => setView(v as View)}>
+                <div className="px-4 py-3">
+                  <TabsList aria-label="Part of the column">
+                    <TabsTrigger value="cells">Cells</TabsTrigger>
+                    <TabsTrigger value="header">Header</TabsTrigger>
+                  </TabsList>
+                </div>
+
+                <TabsContent value="cells">
+                  {numeric && <NumberSection format={format} onPatch={cells} />}
+                  <TextSections value={format} onPatch={cells} what="cell" />
+                  <Section
+                    title="Parts"
+                    aside={layout.cells?.parts && <ResetLink label="cell parts" onClick={() => apply({ op: 'cells.setParts', columns: ids, parts: null })} />}
+                  >
+                    <OrderedList
+                      label="Cell parts"
+                      items={CELL_PARTS.map((id) => ({ id, label: CELL_PART_LABELS[id], locked: id === 'value' }))}
+                      value={layout.cells?.parts ?? ['value']}
+                      onChange={(parts) => apply({ op: 'cells.setParts', columns: ids, parts: parts.join() === 'value' ? null : parts })}
+                    />
+                  </Section>
+                </TabsContent>
+
+                <TabsContent value="header">
+                  <Section title="Label">
+                    <TextRow label="Text" value={layout.header?.label} placeholder={column.name} onCommit={(v) => settings({ label: v.trim() || null })} />
+                    <TextRow label="Tooltip" value={layout.header?.tooltip} placeholder="None" onCommit={(v) => settings({ tooltip: v.trim() || null })} />
+                    <IconRow value={layout.header?.icon} onChange={(icon) => settings({ icon })} />
+                  </Section>
+                  <TextSections value={format?.header} onPatch={header} what="header" />
+                  <Section title="Parts" aside={layout.header?.parts && <ResetLink label="header parts" onClick={() => settings({ parts: null })} />}>
+                    <OrderedList
+                      label="Header parts"
+                      items={HEADER_PARTS.map((id) => ({ id, label: HEADER_PART_LABELS[id], locked: id === 'label' }))}
+                      value={layout.header?.parts ?? HEADER_PARTS}
+                      onChange={(parts) => settings({ parts: parts.join() === HEADER_PARTS.join() ? null : parts })}
+                    />
+                  </Section>
+                </TabsContent>
+              </Tabs>
+            )}
+          </div>
+
+          <footer className="flex h-11 shrink-0 items-center gap-2 border-t border-border bg-card px-3">
+            <ChangesButton changes={changes} />
+            <span className="flex-1" />
+            <Button onClick={onClose}>Done</Button>
+          </footer>
+        </SheetContent>
+      </Sheet>
     </TooltipProvider>
   );
 }
 
-function Sections({ ids, children }: { ids: string[]; children: ReactNode }) {
+/** Text, fill and alignment, and borders: the same rows for cells and for the header. */
+function TextSections({ value, onPatch, what }: { value: TextFormat | undefined; onPatch: (p: TextPatch) => void; what: 'cell' | 'header' }) {
   return (
-    <Accordion type="multiple" defaultValue={ids}>
-      {children}
-    </Accordion>
+    <>
+      <Section title="Text">
+        <StyleFields value={value} onPatch={onPatch} />
+      </Section>
+      <Section title="Fill and alignment">
+        <FieldRow label="Fill" changed={!!value?.background} onReset={() => onPatch({ background: null })}>
+          <ColorField label={`${what === 'cell' ? 'Cell' : 'Header'} fill`} value={value?.background} swatches={FILL_COLORS} onChange={(c) => onPatch({ background: c ?? null })} />
+        </FieldRow>
+        <AlignField value={value?.align} onChange={(align) => onPatch({ align })} />
+      </Section>
+      <Section title="Borders">
+        <BorderEditor value={value} onPatch={onPatch} />
+      </Section>
+    </>
   );
 }
 
-function Section({ id, title, changed, onReset, children }: { id: string; title: string; changed?: boolean; onReset?: () => void; children: ReactNode }) {
+function NumberSection({ format, onPatch }: { format: ColumnFormat | undefined; onPatch: (p: FormatPatch) => void }) {
+  const f = format ?? {};
+  // Currency, percent and basis points always group thousands.
+  const grouped = !!f.numberStyle && f.numberStyle !== 'number' && f.numberStyle !== 'scientific' && f.numberStyle !== 'tick32';
   return (
-    <AccordionItem value={id}>
-      <div className="flex items-center pr-3">
-        <AccordionTrigger>{title}</AccordionTrigger>
-        {changed && onReset && (
-          <button type="button" onClick={onReset} className="text-xs text-muted-foreground hover:text-foreground">
-            Reset
-          </button>
-        )}
-      </div>
-      <AccordionContent>{children}</AccordionContent>
-    </AccordionItem>
+    <Section title="Numbers">
+      <FieldRow label="Style" changed={!!f.numberStyle} onReset={() => onPatch({ numberStyle: null })}>
+        <Select value={f.numberStyle ?? 'number'} onValueChange={(v) => onPatch({ numberStyle: v === 'number' ? null : (v as ColumnFormat['numberStyle']) })}>
+          <SelectTrigger aria-label="Number style">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {NUMBER_STYLES.map((s) => (
+              <SelectItem key={s.label} value={s.value ?? 'number'}>
+                {s.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </FieldRow>
+      <FieldRow label="Decimals" changed={f.decimals != null} onReset={() => onPatch({ decimals: null })}>
+        <Stepper label="Decimals" value={f.decimals} placeholder="Auto" min={0} max={MAX_DECIMALS} onChange={(decimals) => onPatch({ decimals })} />
+      </FieldRow>
+      <FieldRow label="Separators" changed={!!f.thousands} onReset={() => onPatch({ thousands: null })}>
+        <Switch aria-label="Thousands separators" checked={grouped || !!f.thousands} disabled={grouped} onCheckedChange={(c) => onPatch({ thousands: c || null })} />
+        <span className="text-xs text-muted-foreground">{grouped ? 'Always, for this style' : '1,234,567'}</span>
+      </FieldRow>
+      <FieldRow label="Scale" changed={!!f.scale} onReset={() => onPatch({ scale: null })}>
+        <ToggleGroup type="single" aria-label="Scale" value={f.scale ?? NONE} onValueChange={(v) => v && onPatch({ scale: v === NONE ? null : (v as 'K' | 'M' | 'B') })}>
+          <ToggleGroupItem value={NONE}>None</ToggleGroupItem>
+          <ToggleGroupItem value="K">K</ToggleGroupItem>
+          <ToggleGroupItem value="M">M</ToggleGroupItem>
+          <ToggleGroupItem value="B">B</ToggleGroupItem>
+        </ToggleGroup>
+      </FieldRow>
+      <FieldRow label="Negatives" changed={!!f.negative} onReset={() => onPatch({ negative: null })}>
+        <ToggleGroup type="single" aria-label="Negative numbers" value={f.negative ?? 'minus'} onValueChange={(v) => v && onPatch({ negative: v === 'parens' ? 'parens' : null })}>
+          <ToggleGroupItem value="minus" className="font-mono">
+            -1.00
+          </ToggleGroupItem>
+          <ToggleGroupItem value="parens" className="font-mono">
+            (1.00)
+          </ToggleGroupItem>
+        </ToggleGroup>
+      </FieldRow>
+      <FieldRow label="Sign colors" changed={!!f.signColors} onReset={() => onPatch({ signColors: null })}>
+        <Switch aria-label="Color by sign" checked={!!f.signColors} onCheckedChange={(c) => onPatch({ signColors: c || null })} />
+        <span className="font-mono text-xs">
+          <span className="text-positive">+12</span> <span className="text-negative">−12</span>
+        </span>
+      </FieldRow>
+      <TextRow label="Prefix" value={f.prefix} placeholder="None" onCommit={(v) => onPatch({ prefix: v.slice(0, 12) || null })} />
+      <TextRow label="Suffix" value={f.suffix} placeholder="None" onCommit={(v) => onPatch({ suffix: v.slice(0, 12) || null })} />
+    </Section>
+  );
+}
+
+type IconSetting = { name: HeaderIcon; position: 'before' | 'after' };
+
+function IconRow({ value, onChange }: { value: IconSetting | undefined; onChange: (v: IconSetting | null) => void }) {
+  return (
+    <FieldRow label="Icon" changed={!!value} onReset={() => onChange(null)}>
+      <Select value={value?.name ?? NONE} onValueChange={(v) => onChange(v === NONE ? null : { name: v as HeaderIcon, position: value?.position ?? 'before' })}>
+        <SelectTrigger aria-label="Icon">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={NONE}>None</SelectItem>
+          {HEADER_ICONS.map((i) => {
+            const { label, Icon } = ICONS[i];
+            return (
+              <SelectItem key={i} value={i}>
+                <span className="flex items-center gap-2">
+                  <Icon className="size-3.5 text-muted-foreground" aria-hidden /> {label}
+                </span>
+              </SelectItem>
+            );
+          })}
+        </SelectContent>
+      </Select>
+      {value && (
+        <ToggleGroup type="single" aria-label="Icon position" className="shrink-0" value={value.position} onValueChange={(v) => v && onChange({ ...value, position: v as 'before' | 'after' })}>
+          <ToggleGroupItem value="before">Before</ToggleGroupItem>
+          <ToggleGroupItem value="after">After</ToggleGroupItem>
+        </ToggleGroup>
+      )}
+    </FieldRow>
   );
 }
 
@@ -293,91 +369,69 @@ function TextRow({ label, value, placeholder, onCommit }: { label: string; value
   );
 }
 
-function NumberFormat({ format, isNumber, onPatch, onSet }: { format: ColumnFormat | undefined; isNumber: boolean; onPatch: (p: FormatPatch) => void; onSet: (f: ColumnFormat) => void }) {
-  const f = format ?? {};
-  const grouped = !!f.numberStyle && f.numberStyle !== 'number' && f.numberStyle !== 'scientific' && f.numberStyle !== 'tick32';
+function ResetLink({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <Sections ids={['number', 'affixes', 'templates']}>
-      {!isNumber && <p className="px-3 pt-3 text-xs text-muted-foreground">This column holds no numbers, so number formats won’t show.</p>}
-      <Section id="number" title="Number">
-        <div className="mb-1 flex h-9 items-center justify-end rounded-[var(--radius)] bg-muted px-2 font-mono text-sm" aria-label="Preview">
-          <span className={f.signColors ? 'text-negative' : undefined}>{formatNumber(SAMPLE, f)}</span>
-        </div>
-        <FieldRow label="Style" changed={!!f.numberStyle} onReset={() => onPatch({ numberStyle: null })}>
-          <Select value={f.numberStyle ?? 'number'} onValueChange={(v) => onPatch({ numberStyle: v === 'number' ? null : (v as ColumnFormat['numberStyle']) })}>
-            <SelectTrigger aria-label="Number style">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {NUMBER_STYLES.map((s) => (
-                <SelectItem key={s.label} value={s.value ?? 'number'}>
-                  {s.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </FieldRow>
-        <FieldRow label="Decimals" changed={f.decimals != null} onReset={() => onPatch({ decimals: null })}>
-          <Stepper label="Decimals" value={f.decimals} placeholder="Auto" min={0} max={MAX_DECIMALS} onChange={(decimals) => onPatch({ decimals })} />
-        </FieldRow>
-        <FieldRow label="Separators" changed={!!f.thousands} onReset={() => onPatch({ thousands: null })}>
-          {/* Currency, percent and basis points always group thousands. */}
-          <Switch
-            aria-label="Thousands separators"
-            checked={grouped || !!f.thousands}
-            disabled={grouped}
-            onCheckedChange={(c) => onPatch({ thousands: c || null })}
-          />
-        </FieldRow>
-        <FieldRow label="Scale" changed={!!f.scale} onReset={() => onPatch({ scale: null })}>
-          <ToggleGroup type="single" aria-label="Scale" value={f.scale ?? 'none'} onValueChange={(v) => v && onPatch({ scale: v === 'none' ? null : (v as 'K' | 'M' | 'B') })}>
-            <ToggleGroupItem value="none">None</ToggleGroupItem>
-            <ToggleGroupItem value="K">K</ToggleGroupItem>
-            <ToggleGroupItem value="M">M</ToggleGroupItem>
-            <ToggleGroupItem value="B">B</ToggleGroupItem>
-          </ToggleGroup>
-        </FieldRow>
-        <FieldRow label="Negative" changed={!!(f.negative || f.signColors)} onReset={() => onPatch({ negative: null, signColors: null })}>
-          <ToggleGroup type="single" aria-label="Negative numbers" value={f.negative ?? 'minus'} onValueChange={(v) => v && onPatch({ negative: v === 'parens' ? 'parens' : null })}>
-            <ToggleGroupItem value="minus" className="font-mono">
-              -1.00
-            </ToggleGroupItem>
-            <ToggleGroupItem value="parens" className="font-mono">
-              (1.00)
-            </ToggleGroupItem>
-          </ToggleGroup>
-          <ToggleGroup type="multiple" aria-label="Sign colors" value={f.signColors ? ['on'] : []} onValueChange={(v) => onPatch({ signColors: v.includes('on') || null })}>
-            <ToggleGroupItem value="on" className="text-negative data-[state=on]:text-negative">
-              Red
-            </ToggleGroupItem>
-          </ToggleGroup>
-        </FieldRow>
-      </Section>
-      <Section id="affixes" title="Prefix and suffix">
-        <TextRow label="Prefix" value={f.prefix} placeholder="None" onCommit={(v) => onPatch({ prefix: v.slice(0, 12) || null })} />
-        <TextRow label="Suffix" value={f.suffix} placeholder="None" onCommit={(v) => onPatch({ suffix: v.slice(0, 12) || null })} />
-      </Section>
-      <Section id="templates" title="Templates">
-        <div className="grid grid-cols-2 gap-1">
-          {TEMPLATES.map((t) => (
-            <Button
-              key={t.id}
-              variant="outline"
-              title={t.description}
-              className="h-auto min-w-0 flex-col items-start gap-0 whitespace-normal py-1.5 text-left"
-              onClick={() => onSet({ ...t.format, header: format?.header })}
-            >
-              <span>{t.label}</span>
-              <span className="w-full truncate text-[11px] font-normal text-muted-foreground">{t.description}</span>
-            </Button>
-          ))}
-        </div>
-      </Section>
-    </Sections>
+    <button type="button" aria-label={`Reset ${label}`} onClick={onClick} className="text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:text-foreground">
+      Reset
+    </button>
   );
 }
 
-function JsonEditor({ value, onApply }: { value: ColumnLayout; onApply: (column: ColumnLayout | null) => void }) {
+function PresetsMenu({ disabled, onPick }: { disabled: boolean; onPick: (f: ColumnFormat) => void }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="sm" disabled={disabled}>
+          <Sparkles /> Presets
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64">
+        <DropdownMenuLabel>Replaces the cell format</DropdownMenuLabel>
+        {TEMPLATES.map((t) => (
+          <DropdownMenuItem key={t.id} onSelect={() => onPick(t.format)} className="flex-col items-start gap-0">
+            <span>{t.label}</span>
+            <span className="text-[11px] text-muted-foreground">{t.description}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+const AREAS: ColumnChange['area'][] = ['Numbers', 'Cells', 'Header'];
+
+/** How many properties differ from the saved layout, with the list on click. */
+function ChangesButton({ changes }: { changes: readonly ColumnChange[] }) {
+  if (!changes.length) return <span className="text-xs text-muted-foreground">No unsaved changes</span>;
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="sm" className="-ml-2">
+          <span className="size-1.5 rounded-full bg-primary" aria-hidden />
+          {changes.length} unsaved {changes.length === 1 ? 'change' : 'changes'}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent side="top" align="start" className="w-60">
+        <dl className="m-0 flex flex-col gap-2 text-xs">
+          {AREAS.filter((a) => changes.some((c) => c.area === a)).map((a) => (
+            <div key={a}>
+              <dt className="text-muted-foreground">{a}</dt>
+              <dd className="m-0">
+                {changes
+                  .filter((c) => c.area === a)
+                  .map((c) => c.property)
+                  .join(', ')}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <p className="mb-0 mt-3 border-t border-border pt-2 text-[11px] text-muted-foreground">Save the layout to keep them.</p>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function JsonView({ value, onBack, onApply }: { value: ColumnLayout; onBack: () => void; onApply: (column: ColumnLayout | null) => void }) {
   const text = JSON.stringify(value, null, 2);
   const [draft, setDraft] = useState(text);
   const [error, setError] = useState<string | null>(null);
@@ -392,21 +446,27 @@ function JsonEditor({ value, onApply }: { value: ColumnLayout; onApply: (column:
     }
   };
   return (
-    <div className="flex flex-col gap-2">
-      <Textarea aria-label="Column layout JSON" spellCheck={false} rows={16} className="font-mono text-[11px]" value={draft} aria-invalid={!!error} onChange={(e) => setDraft(e.target.value)} />
+    <section className="flex flex-col gap-2 px-4 py-3" aria-label="Column JSON">
+      <div className="flex items-center gap-1">
+        <Button variant="ghost" size="icon-sm" aria-label="Back to settings" onClick={onBack}>
+          <ArrowLeft />
+        </Button>
+        <h3 className="m-0 text-xs font-medium">Column JSON</h3>
+      </div>
+      <Textarea aria-label="Column layout JSON" spellCheck={false} rows={18} className="font-mono text-[11px]" value={draft} aria-invalid={!!error} onChange={(e) => setDraft(e.target.value)} />
       {error && (
-        <p role="alert" className="text-xs text-destructive">
+        <p role="alert" className="m-0 text-xs text-destructive">
           {error}
         </p>
       )}
       <div className="flex justify-end gap-1.5">
-        <Button variant="outline" disabled={draft === text} onClick={() => (setDraft(text), setError(null))}>
+        <Button variant="ghost" disabled={draft === text} onClick={() => (setDraft(text), setError(null))}>
           Revert
         </Button>
         <Button disabled={draft === text} onClick={apply}>
           Apply JSON
         </Button>
       </div>
-    </div>
+    </section>
   );
 }

@@ -7,7 +7,7 @@ import { cn } from '../lib/utils';
 export const ToggleGroup = ({ className, ...props }: ComponentProps<typeof ToggleGroupPrimitive.Root>) => (
   <ToggleGroupPrimitive.Root
     data-slot="toggle-group"
-    className={cn('inline-flex h-7 items-stretch overflow-hidden rounded-[var(--radius)] border border-input', className)}
+    className={cn('inline-flex h-7 items-stretch gap-px rounded-[var(--radius)] border border-input bg-muted p-0.5', className)}
     {...props}
   />
 );
@@ -16,7 +16,7 @@ export const ToggleGroupItem = ({ className, ...props }: ComponentProps<typeof T
   <ToggleGroupPrimitive.Item
     data-slot="toggle-group-item"
     className={cn(
-      'inline-flex min-w-7 items-center justify-center gap-1 px-1.5 text-xs text-muted-foreground outline-none transition-colors [&:not(:first-child)]:border-l [&:not(:first-child)]:border-input hover:bg-accent hover:text-foreground focus-visible:bg-accent focus-visible:text-foreground disabled:opacity-50 data-[state=on]:bg-accent data-[state=on]:text-foreground [&_svg]:size-3.5',
+      'inline-flex min-w-6 items-center justify-center gap-1 rounded-[calc(var(--radius)-1px)] px-1.5 text-xs text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-40 data-[state=on]:bg-background dark:data-[state=on]:bg-secondary data-[state=on]:text-foreground data-[state=on]:shadow-sm [&_svg]:size-3.5',
       className,
     )}
     {...props}

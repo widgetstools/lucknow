@@ -1,11 +1,4 @@
-import type {
-  CellClassRules,
-  ColDef,
-  ColGroupDef,
-  GridApi,
-  ValueFormatterFunc,
-  ValueFormatterParams,
-} from 'ag-grid-community';
+import type { ColDef, ValueFormatterFunc, ValueFormatterParams } from 'ag-grid-community';
 
 import {
   DEFAULT_FONT_SIZE,
@@ -24,8 +17,6 @@ import {
   type TextFormat,
   type TextPatch,
 } from '@widgetstools/grid-config';
-
-import { ColumnSync } from './columns';
 
 export { DEFAULT_FONT_SIZE, MAX_DECIMALS, formatNumber, formatTick32 };
 export type { CellAlign, CellBorder, CellSide, ColumnFormat, NumberStyle, TextFormat };
@@ -111,12 +102,10 @@ export const writesNumbers = (f: ColumnFormat | undefined) =>
 /** True when the format changes how a column's numbers are written or colored. */
 export const hasNumberFormat = (f: ColumnFormat | undefined) => writesNumbers(f) || !!f?.signColors;
 
-/** Escapes a value for use inside a double-quoted CSS attribute selector. */
-const attr = (value: string) => value.replace(/["\\]/g, '\\$&').replace(/\n/g, '\\a ');
-
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 const BORDER_COLOR = 'color-mix(in oklab, currentColor 45%, transparent)';
 const FAMILY = { sans: 'var(--wt-font-sans, inherit)', mono: 'var(--wt-font-mono, ui-monospace, monospace)' };
+const JUSTIFY = { left: 'flex-start', center: 'center', right: 'flex-end' } as const;
 
 /** The sides a border setting covers. */
 export function borderSides(border: CellBorder | undefined): readonly CellSide[] {
@@ -125,94 +114,96 @@ export function borderSides(border: CellBorder | undefined): readonly CellSide[]
   return typeof border === 'string' ? [border] : border;
 }
 
-function textDecls(f: TextFormat): string[] {
-  const decls: string[] = [];
+/** Inline styles: every key the layout may set, so a key left out is cleared (the grid never removes one). */
+export type InlineStyle = Record<string, string>;
+
+const BLANK_TEXT: InlineStyle = {
+  fontWeight: '',
+  fontStyle: '',
+  textDecoration: '',
+  fontSize: '',
+  fontFamily: '',
+  textTransform: '',
+  color: '',
+  backgroundColor: '',
+  '--wt-bt': '',
+  '--wt-br': '',
+  '--wt-bb': '',
+  '--wt-bl': '',
+};
+
+function textStyle(f: TextFormat | undefined): InlineStyle {
+  const s = { ...BLANK_TEXT };
+  if (!f) return s;
   const weight = f.bold ? 700 : f.weight;
-  if (weight) decls.push(`font-weight: ${weight}`);
-  if (f.italic) decls.push('font-style: italic');
-  if (f.underline) decls.push('text-decoration: underline');
-  if (f.fontSize) decls.push(`font-size: ${f.fontSize}px`);
-  if (f.fontFamily) decls.push(`font-family: ${FAMILY[f.fontFamily]}`);
-  if (f.textCase) decls.push(`text-transform: ${f.textCase === 'upper' ? 'uppercase' : f.textCase === 'lower' ? 'lowercase' : 'capitalize'}`);
-  if (f.color) decls.push(`color: ${f.color}`);
-  if (f.background) decls.push(`background-color: ${f.background}`);
-  return decls;
-}
-
-/**
- * Borders drawn on a pseudo-element laid over the cell, so dashed and dotted lines work and the
- * grid's own focus and range borders on the cell stay untouched.
- */
-function borderRule(selector: string, f: TextFormat): string | null {
-  const sides = borderSides(f.border);
-  if (!sides.length) return null;
+  if (weight) s.fontWeight = String(weight);
+  if (f.italic) s.fontStyle = 'italic';
+  if (f.underline) s.textDecoration = 'underline';
+  if (f.fontSize) s.fontSize = `${f.fontSize}px`;
+  if (f.fontFamily) s.fontFamily = FAMILY[f.fontFamily];
+  if (f.textCase) s.textTransform = f.textCase === 'upper' ? 'uppercase' : f.textCase === 'lower' ? 'lowercase' : 'capitalize';
+  if (f.color) s.color = f.color;
+  if (f.background) s.backgroundColor = f.background;
+  // Borders are drawn by a pseudo-element (see styles.css), from these per-side values.
   const line = `${f.borderWidth ?? 1}px ${f.borderStyle ?? 'solid'} ${f.borderColor ?? BORDER_COLOR}`;
-  const decls = ["content: ''", 'position: absolute', 'inset: 0', 'pointer-events: none', ...sides.map((s) => `border-${s}: ${line}`)];
-  return `${selector} { ${decls.join('; ')} }`;
+  for (const side of borderSides(f.border)) s[`--wt-b${side[0]}`] = line;
+  return s;
 }
 
 /**
- * The CSS for the store's text styles, one set of rules per formatted column, scoped to the element
- * carrying `data-wt-grid="<scope>"`. Styling through CSS means a format change costs the grid
- * nothing: no column definitions are replaced and no cells re-render.
+ * A cell's inline style for its column format and value: text, fill, alignment, borders and sign
+ * colors. Returned from the column's `cellStyle` callback, so a format change needs only a cell
+ * refresh through the grid API.
  */
-export function formatCss(store: FormatStore, scope: string): string {
-  const rules: string[] = [];
-  const root = `[data-wt-grid="${attr(scope)}"]`;
-  for (const [colId, f] of store.entries()) {
-    const cell = `${root} .ag-cell[col-id="${attr(colId)}"]`;
-    const decls = textDecls(f);
-    if (f.align) {
-      // Cells lay out their content with flexbox, so align that too.
-      const justify = f.align === 'left' ? 'flex-start' : f.align === 'right' ? 'flex-end' : 'center';
-      decls.push(`text-align: ${f.align}`, `justify-content: ${justify}`);
-    }
-    if (decls.length) rules.push(`${cell} { ${decls.join('; ')} }`);
-    const cellBorder = borderRule(`${cell}::after`, f);
-    if (cellBorder) rules.push(cellBorder);
-    if (f.signColors) {
-      // More specific than the column's own color, so the sign wins.
-      rules.push(`${cell}.wt-fmt-pos { color: var(--positive, #16a34a) }`);
-      rules.push(`${cell}.wt-fmt-neg { color: var(--negative, #dc2626) }`);
-    }
-
-    const h = f.header;
-    if (h) {
-      const header = `${root} .ag-header-cell[col-id="${attr(colId)}"]`;
-      const hDecls = textDecls(h);
-      if (hDecls.length) rules.push(`${header} { ${hDecls.join('; ')} }`);
-      // AG Grid draws the column separator with the header's ::after, so borders use ::before.
-      const headerBorder = borderRule(`${header}::before`, h);
-      if (headerBorder) rules.push(headerBorder);
-      if (h.bold || h.weight || h.italic || h.underline) {
-        // The label carries AG Grid's own weight; restate ours on it.
-        const label = textDecls({ bold: h.bold, weight: h.weight, italic: h.italic, underline: h.underline });
-        rules.push(`${header} .ag-header-cell-text { ${label.join('; ')} }`);
-      }
-      if (h.align) {
-        // Numeric headers reverse their label; set the direction explicitly so all three work.
-        const dir = h.align === 'right' ? 'row-reverse' : 'row';
-        const justify = h.align === 'center' ? 'center' : 'flex-start';
-        rules.push(`${header} .ag-header-cell-label { flex-direction: ${dir}; justify-content: ${justify} }`);
-        // A header template from the layout lists its parts in visual order.
-        const end = h.align === 'right' ? 'flex-end' : h.align === 'center' ? 'center' : 'flex-start';
-        rules.push(`${header} .wt-dg-hdr .ag-header-cell-label { flex-direction: row; justify-content: ${end} }`);
-      }
-    }
+export function cellStyleOf(f: ColumnFormat | undefined, value: unknown): InlineStyle {
+  const s: InlineStyle = { ...textStyle(f), textAlign: '', justifyContent: '' };
+  if (f?.align) {
+    // Cells lay out their content with flexbox, so align that too.
+    s.textAlign = f.align;
+    s.justifyContent = JUSTIFY[f.align];
   }
-  return rules.join('\n');
+  if (f?.signColors && typeof value === 'number' && value !== 0) {
+    s.color = value > 0 ? 'var(--positive, #16a34a)' : 'var(--negative, #dc2626)';
+  }
+  return s;
 }
 
-const WRAPPED = Symbol('wtFormat');
-type Marked<T> = T & { [WRAPPED]?: FormatStore };
+/** The classes a cell needs for its column format: the border layer, when there is a border. */
+export function cellClassesOf(f: ColumnFormat | undefined): string[] {
+  return borderSides(f?.border).length ? ['wt-dg-bordered'] : [];
+}
+
+/** A header's inline style for its column's header format. */
+export function headerStyleOf(h: TextFormat | undefined): InlineStyle {
+  const s: InlineStyle = { ...textStyle(h), '--wt-h-weight': '' };
+  const weight = h?.bold ? 700 : h?.weight;
+  // The label carries AG Grid's own weight, so styles.css restates ours on it.
+  if (weight) s['--wt-h-weight'] = String(weight);
+  return s;
+}
+
+/** The classes a header needs: label weight, italic, underline and alignment, and the border layer. */
+export function headerClassesOf(h: TextFormat | undefined): string[] {
+  if (!h) return [];
+  const out: string[] = [];
+  if (h.bold || h.weight) out.push('wt-dg-h-weight');
+  if (h.italic) out.push('wt-dg-h-italic');
+  if (h.underline) out.push('wt-dg-h-underline');
+  if (h.align) out.push(`wt-dg-h-${h.align}`);
+  if (borderSides(h.border).length) out.push('wt-dg-bordered');
+  return out;
+}
 
 /**
  * A value formatter that applies the store's number format for its column, read when each cell
  * renders, and otherwise defers to the column's own formatter. Changing the format later then
  * needs only a cell refresh.
  */
-function numberFormatter<TData>(store: FormatStore, original: ColDef<TData>['valueFormatter']): Marked<ValueFormatterFunc<TData>> {
-  const fn: Marked<ValueFormatterFunc<TData>> = (params: ValueFormatterParams<TData>) => {
+export function numberFormatter<TData>(
+  store: FormatStore,
+  original: ColDef<TData>['valueFormatter'],
+): ValueFormatterFunc<TData> {
+  return (params: ValueFormatterParams<TData>) => {
     const f = store.get(params.column?.getColId());
     if (writesNumbers(f) && typeof params.value === 'number') {
       return formatNumber(params.value, f!);
@@ -222,112 +213,4 @@ function numberFormatter<TData>(store: FormatStore, original: ColDef<TData>['val
     }
     return params.value == null ? '' : String(params.value);
   };
-  fn[WRAPPED] = store;
-  return fn;
-}
-
-/** Adds the sign classes (`wt-fmt-pos`, `wt-fmt-neg`) to the column's own cell class rules. */
-function signRules<TData>(store: FormatStore, original: ColDef<TData>['cellClassRules']): CellClassRules<TData> {
-  const signOf = (p: { value: unknown; colDef: ColDef<TData>; column?: { getColId(): string } | null }) => {
-    const id = p.column?.getColId() ?? p.colDef.colId ?? p.colDef.field;
-    return store.get(id as string)?.signColors && typeof p.value === 'number' ? Math.sign(p.value) : 0;
-  };
-  const pos: Marked<(p: unknown) => boolean> = (p) => signOf(p as never) > 0;
-  // Marked on the rule, not the object: the grid hands back a copy of `cellClassRules` from
-  // getColumnDefs(), without symbol keys, but the same functions.
-  pos[WRAPPED] = store;
-  return { ...original, 'wt-fmt-pos': pos, 'wt-fmt-neg': (p) => signOf(p as never) < 0 };
-}
-
-/**
- * Makes sure every column with a number format has the store's value formatter and sign classes,
- * and, given a `ColumnSync`, the layout's header and cell settings, using only the grid API
- * (`getColumnDefs` / `setGridOption`). Columns keep their current width,
- * order, sort and visibility. Does nothing, and returns `false`, when every such column has them.
- */
-export function syncNumberFormatters<TData>(api: GridApi<TData>, store: FormatStore, columns?: ColumnSync): boolean {
-  const defs = api.getColumnDefs();
-  if (!defs) return false;
-  let changed = false;
-  const visit = (list: (ColDef<TData> | ColGroupDef<TData>)[]): (ColDef<TData> | ColGroupDef<TData>)[] =>
-    list.map((def) => {
-      if ('children' in def && Array.isArray(def.children)) {
-        return { ...def, children: visit(def.children) };
-      }
-      const own = def as ColDef<TData>;
-      const col = columns ? columns.def(own) : own;
-      if (col !== own) changed = true;
-      if (!hasNumberFormat(store.get(col.colId ?? col.field))) return col;
-      const formatter = col.valueFormatter as Marked<ValueFormatterFunc<TData>> | undefined;
-      const pos = col.cellClassRules?.['wt-fmt-pos'] as Marked<object> | undefined;
-      const needsFormatter = formatter?.[WRAPPED] !== store;
-      const needsRules = pos?.[WRAPPED] !== store;
-      if (!needsFormatter && !needsRules) return col;
-      changed = true;
-      return {
-        ...col,
-        valueFormatter: needsFormatter ? numberFormatter(store, col.valueFormatter) : col.valueFormatter,
-        cellClassRules: needsRules ? signRules(store, col.cellClassRules) : col.cellClassRules,
-      };
-    });
-  const next = visit(defs);
-  if (changed) api.setGridOption('columnDefs', next);
-  return changed;
-}
-
-/**
- * Connects a format store to a grid. Text styles go into a `<style>` element scoped to `scope`;
- * number formats go through the grid API and refresh only the changed columns' cells. Returns a
- * function that disconnects and removes the styles.
- */
-export function bindFormats<TData>(
-  api: GridApi<TData>,
-  store: FormatStore,
-  scope: string,
-  sync = new ColumnSync((id) => store.layout.layout.columns[id]),
-): () => void {
-  const style = document.createElement('style');
-  style.dataset.wtGridFormats = scope;
-  document.head.appendChild(style);
-  const writeCss = () => {
-    style.textContent = formatCss(store, scope);
-  };
-  writeCss();
-  syncNumberFormatters(api, store, sync);
-
-  // The guard keeps the update it makes from starting another round, should a check ever miss.
-  let syncing = false;
-  const resync = () => {
-    if (syncing) return;
-    syncing = true;
-    try {
-      syncNumberFormatters(api, store, sync);
-    } finally {
-      syncing = false;
-    }
-  };
-
-  const unsubscribe = store.subscribe((change) => {
-    writeCss();
-    if (api.isDestroyed()) return;
-    resync();
-    // Number formats and sign classes are read as cells render; repaint only the changed columns.
-    const columns = change.columns.filter((id) => api.getColumn(id));
-    if (columns.length) api.refreshCells({ columns, force: true });
-  });
-
-  // Columns replaced through the API (setGridOption('columnDefs', …)) get their formatters back.
-  // Idempotent: the update it may make finds every formatter in place and stops there.
-  api.addEventListener('newColumnsLoaded', resync);
-
-  return () => {
-    unsubscribe();
-    style.remove();
-    if (!api.isDestroyed()) api.removeEventListener('newColumnsLoaded', resync);
-  };
-}
-
-/** Column id the grid will use for this definition, when it can be known in advance. */
-export function colIdOf(def: ColDef): string | undefined {
-  return def.colId ?? def.field ?? undefined;
 }

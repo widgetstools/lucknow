@@ -2,13 +2,13 @@ import { syncAgGridThemeMode } from '@widgetstools/design-system';
 import { agGridTheme } from '@widgetstools/design-system/ag-grid';
 import { createGrid, type GetMainMenuItems, type GridApi, type GridOptions } from 'ag-grid-community';
 import { AllEnterpriseModule, LicenseManager } from 'ag-grid-enterprise';
-import { lazy, memo, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { DataGridContext, type DataGridContextValue } from './context';
 import { parseSeed, type Seed } from '@widgetstools/grid-config';
 
-import { ColumnSync } from './columns';
-import { bindFormats, FormatStore } from './format';
+import { bindColumns, ColumnSync, ownColumnName } from './columns';
+import { FormatStore } from './format';
 import { withSeed } from './layouts/seedGrid';
 import { LayoutSession } from './layouts/session';
 import { LayoutStore } from './layouts/store';
@@ -66,7 +66,6 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
   } = props;
 
   const gridRef = useRef<HTMLDivElement>(null);
-  const scope = useId();
   // The only React state: whether the grid exists yet. It changes once, when the grid is created.
   const [api, setApi] = useState<GridApi<TData> | null>(null);
   const [formats] = useState(() => new FormatStore());
@@ -79,7 +78,7 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
   });
 
   // Grid Studio: the column inspector, loaded the first time it opens.
-  const [sync] = useState(() => new ColumnSync((id) => formats.layout.layout.columns[id]));
+  const [sync] = useState(() => new ColumnSync((id) => formats.layout.layout.columns[id], formats));
   const [Inspector] = useState(() => {
     const load = props.studio;
     return load ? lazy(() => load().then((m) => ({ default: m.ColumnInspector }))) : null;
@@ -112,6 +111,8 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
     if (p.licenseKey) LicenseManager.setLicenseKey(p.licenseKey);
 
     const options = withDefaults<TData>(withSeed(p.gridOptions ?? {}, seed, p.gridId));
+    // The layout's column settings go in with the column definitions, so the grid starts with them.
+    if (options.columnDefs) options.columnDefs = sync.defs(options.columnDefs);
     if (p.studio) options.getMainMenuItems = withCustomize(options.getMainMenuItems, (id) => openRef.current(id));
     const created = createGrid<TData>(el, options, {
       modules: p.modules ?? [AllEnterpriseModule],
@@ -121,17 +122,17 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
       const column = created.getColumn(id);
       return column ? (created.getDisplayNameForColumn(column, 'header') ?? undefined) : undefined;
     };
-    const unbindFormats = bindFormats(created, formats, scope, sync);
+    const unbindColumns = bindColumns(created, formats, sync);
     const detachLayouts = layouts?.attach(created);
     setApi(created);
     p.onGridReady?.(created);
     return () => {
       detachLayouts?.();
-      unbindFormats();
+      unbindColumns();
       setApi(null);
       created.destroy();
     };
-  }, [formats, layouts, seed, scope, sync]);
+  }, [formats, layouts, seed, sync]);
 
   // Opens the inspector on a column: the one asked for, else the focused cell's, else the first.
   const openInspector = useCallback(
@@ -157,6 +158,20 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [Inspector]);
+
+  // While the column sheet is open, clicking or moving to another column's cell switches the sheet to it.
+  const sheetOpen = inspecting != null;
+  useEffect(() => {
+    if (!api || !sheetOpen) return;
+    const onFocus = () => {
+      const id = api.getFocusedCell()?.column.getColId();
+      if (id) setInspecting((current) => (current && current !== id ? id : current));
+    };
+    api.addEventListener('cellFocused', onFocus);
+    return () => {
+      if (!api.isDestroyed()) api.removeEventListener('cellFocused', onFocus);
+    };
+  }, [api, sheetOpen]);
 
   // Without an explicit colorScheme, follow the page: a `dark` class on <html> (shadcn's
   // convention) also switches the grid's AG Grid theme mode.
@@ -188,7 +203,6 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
         ref={rootRef}
         className={cx('wt-datagrid', colorScheme && `ag-theme-mode ${colorScheme}`, className)}
         data-ag-theme-mode={colorScheme}
-        data-wt-grid={scope}
         style={style}
       >
         {toolbarSwitcher && (
@@ -217,10 +231,10 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
             <div ref={gridRef} className="wt-dg-grid" />
           </div>
           {Inspector && api && inspecting && (
-            <Suspense fallback={<div className="wt-dg-inspector-loading" aria-busy="true" />}>
+            <Suspense fallback={<div className="wt-dg-inspector-loading" aria-busy="true" aria-label="Loading column settings" />}>
               <Inspector
                 controller={formats.layout}
-                columns={inspectorColumns(api, sync, formats)}
+                columns={inspectorColumns(api, sync)}
                 colId={inspecting}
                 onColumnChange={setInspecting}
                 onClose={() => {
@@ -262,15 +276,16 @@ function withCustomize<TData>(own: GetMainMenuItems<TData> | undefined, open: (c
 }
 
 /** Every column the inspector can switch to, by its own name (before any label from the layout). */
-function inspectorColumns(api: GridApi, sync: ColumnSync, formats: FormatStore): ColumnInspectorProps['columns'] {
+function inspectorColumns(api: GridApi, sync: ColumnSync): ColumnInspectorProps['columns'] {
   return (api.getColumns() ?? []).map((c) => {
     const id = c.getColId();
     const def = c.getColDef();
-    const type = def.cellDataType;
+    const t = def.cellDataType;
+    const numeric = t === 'number' || (Array.isArray(def.type) ? def.type.includes('numericColumn') : def.type === 'numericColumn');
     return {
       id,
-      name: sync.ownName(id) ?? (formats.layout.layout.columns[id]?.header?.label ? (def.field ?? id) : (api.getDisplayNameForColumn(c, 'header') ?? id)),
-      type: type === 'number' || type === 'text' || type === 'date' || type === 'boolean' ? type : undefined,
+      name: ownColumnName(sync, c),
+      type: numeric ? 'number' : t === 'text' || t === 'date' || t === 'boolean' ? t : undefined,
     };
   });
 }
