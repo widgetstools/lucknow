@@ -78,7 +78,7 @@ pre{background:var(--paper);border:1px solid var(--line);padding:14px 16px;font-
 .built span{border:1px solid var(--line);border-radius:999px;padding:1px 9px;background:var(--paper);color:var(--ink)}
 .built span.own{border-color:var(--accfill);background:var(--tint)}
 .gantt{display:grid;grid-template-columns:minmax(170px,260px) minmax(0,1fr);gap:6px 14px;align-items:center;font-size:14px}
-.gantt .lane{position:relative;height:26px;background:repeating-linear-gradient(90deg,transparent 0 calc(100%/22 - 1px),var(--line) calc(100%/22 - 1px) calc(100%/22))}
+.gantt .lane{position:relative;height:26px;background:repeating-linear-gradient(90deg,transparent 0 calc(100%/32 - 1px),var(--line) calc(100%/32 - 1px) calc(100%/32))}
 .gantt .b{position:absolute;top:3px;bottom:3px;border-radius:2px;background:var(--accfill);color:#1b130c;font-size:12px;font-weight:600;padding:0 6px;display:flex;align-items:center;white-space:nowrap;overflow:hidden}
 .gantt .b.alt{background:color-mix(in oklab,var(--accfill) 45%,var(--paper))}
 .gantt .weeks{display:flex;justify-content:space-between;color:var(--mute);font-size:12px}
@@ -1153,10 +1153,10 @@ table.g td.calc{background:color-mix(in oklab,var(--k-info) 5%,transparent)}
 </section>
 
 <section id="roadmap">
-  <h2>Ten phases over about 21 weeks, each one shippable</h2>
-  <p>Estimates are for one engineer working with Claude. The MCP and assistant phases can run in parallel once the expression language lands, which brings the calendar to about 16 weeks with two people.</p>
-  <div class="gantt"><div></div><div class="weeks"><span>week 0</span><span>5</span><span>10</span><span>15</span><span>20</span></div></div>
-  <div class="gantt" id="gantt" style="margin-top:6px" role="img" aria-label="Ten phases from week 0 to week 21; the table below lists each phase."></div>
+  <h2>Fifteen phases over about 31 weeks, each one shippable</h2>
+  <p>Estimates are for one engineer working with Claude. The five trading phases after Options and palette close the most valuable gaps found by comparing the grid with the PanthrUI grid (<a href="https://github.com/widgetstools/lucknow/blob/main/docs/grid-features-comparison.md">docs/grid-features-comparison.md</a>); they come before MCP and the assistant so those can drive the new features too. With two people, MCP and the assistant run alongside the trading phases, which brings the calendar to about 27 weeks.</p>
+  <div class="gantt"><div></div><div class="weeks"><span>week 0</span><span>8</span><span>16</span><span>24</span><span>32</span></div></div>
+  <div class="gantt" id="gantt" style="margin-top:6px" role="img" aria-label="Fifteen phases from week 0 to week 31.5; the table below lists each phase."></div>
   <div class="scroll" style="margin-top:18px"><table class="doc stack">
     <thead><tr><th>Phase</th><th>Ships</th><th>Done when</th></tr></thead>
     <tbody id="phases"></tbody>
@@ -1249,11 +1249,16 @@ table.g td.calc{background:color-mix(in oklab,var(--k-info) 5%,transparent)}
     ['Expressions', 7.5, 3.5, 'Grammar, checker, compiler, aggregate engine, ExpressionEditor, rules, calculated columns', '20 rules and 5 calculated columns on 50,000 rows within budget'],
     ['Editing and alerts', 11, 2, 'Editable conditions, editors and checks; row and book alerts, toasts, log', 'Bad values blocked; alerts and aggregates under 2 ms per batch'],
     ['Options and palette', 13, 1.5, 'Generated options catalogue, rebuild with state, ⌘K palette', 'Every current option is findable and editable by its type'],
-    ['VS Code and MCP', 14.5, 2.5, 'grid-mcp server, VS Code extension, seed tools, dev bridge with drafts', 'Copilot and Claude Code edit seed.json and a running dev grid'],
-    ['Assistant', 17, 2.5, 'Endpoint, panel, change sets, explain-this-row, evaluation set', '90% of the evaluation set right on the first proposal'],
-    ['Hardening', 19.5, 1.5, 'Accessibility pass, migrations, docs, benchmark and line-cap checks in CI', 'All budgets green; every panel usable by keyboard alone'],
+    ['Live cues and cell renderers', 14.5, 2.5, 'Tick flash by direction; rules that flash, mark a corner or set a value format; sparkline, heatmap, side and status pills, badges, fill bar against a row field; density; theme colours with dark and light values', 'Up ticks flash green and down ticks red on 50,000 live rows within the update budget; density changes rows, headers and font together'],
+    ['Formats and export', 17, 2, 'Date and time formats, any ISO currency, accounting, finer ticks, durations, Excel format codes; saved and stacked format templates; Excel export with formats and rule colours', 'An exported .xlsx shows the grid’s formats and rule fills; a saved template applies to any column and stacks with others'],
+    ['Bulk editing and journal', 19, 2.5, 'Set, add, subtract, multiply or divide a selection with a preview and a confirm above a threshold; plus/minus nudges and letter shortcuts; an edit journal with before and after, source and undo to here', 'Repricing 500 selected orders is one previewed, checked change, undone in one step and listed in the journal'],
+    ['Views and filters', 21.5, 2, 'Saved filter pills with live counts; typed floating filters (>100, 100-150, Q1 2025); row exclusion and delete-row rules by expression; the condition builder for rules and alerts', 'A pill such as “open orders” shows its live count and applies in one click; any rule can be made without typing an expression'],
+    ['Alert delivery and row links', 23.5, 1.5, 'Rate limit with summaries, a global pause, an unread bell on the toolbar; a row in one grid drives what another shows, saved with the layout', 'A fast market cannot flood the toasts; clicking an order shows its fills in a linked grid'],
+    ['VS Code and MCP', 25, 2.5, 'grid-mcp server, VS Code extension, seed tools, dev bridge with drafts', 'Copilot and Claude Code edit seed.json and a running dev grid'],
+    ['Assistant', 27.5, 2.5, 'Endpoint, panel, change sets, explain-this-row, evaluation set', '90% of the evaluation set right on the first proposal'],
+    ['Hardening', 30, 1.5, 'Accessibility pass, migrations, docs, benchmark and line-cap checks in CI', 'All budgets green; every panel usable by keyboard alone'],
   ];
-  $('#gantt').innerHTML = PH.map(([n, s, w], i) => `<div>${n}</div><div class="lane"><div class="b${i % 2 ? ' alt' : ''}" style="left:${(s / 22) * 100}%;width:${(w / 22) * 100}%">${w} wk</div></div>`).join('');
+  $('#gantt').innerHTML = PH.map(([n, s, w], i) => `<div>${n}</div><div class="lane"><div class="b${i % 2 ? ' alt' : ''}" style="left:${(s / 32) * 100}%;width:${(w / 32) * 100}%">${w} wk</div></div>`).join('');
   $('#phases').innerHTML = PH.map(([n, , , ships, done]) => `<tr><td data-l="Phase"><b>${n}</b></td><td data-l="Ships">${ships}</td><td data-l="Done when">${done}</td></tr>`).join('');
 
   /* Copy buttons */
