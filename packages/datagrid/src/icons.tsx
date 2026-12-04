@@ -15,7 +15,9 @@ import {
   Grid3x3,
   Group,
   Hash,
+  BookmarkPlus,
   History,
+  Rows3,
   Keyboard,
   Italic,
   Layers,
@@ -56,6 +58,8 @@ const icon = (Icon: LucideIcon) => () => <Icon size={15} strokeWidth={1.75} aria
 export const Icons = {
   lock: icon(Lock),
   history: icon(History),
+  bookmark: icon(BookmarkPlus),
+  filterRow: icon(Rows3),
   keyboard: icon(Keyboard),
   save: icon(Save),
   columns: icon(Columns3),

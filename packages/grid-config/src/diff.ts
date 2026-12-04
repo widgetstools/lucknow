@@ -192,6 +192,13 @@ export function diffLayouts(a: Layout, b: Layout, ctx: ExplainContext = {}): Lay
     out.push({ kind: !a.theme ? 'added' : !b.theme ? 'removed' : 'changed', subject: 'Grid theme', detail: detail.join(', ') });
   }
 
+  for (const id of new Set([...(a.views ?? []), ...(b.views ?? [])].map((v) => v.id))) {
+    const before = a.views?.find((v) => v.id === id);
+    const after = b.views?.find((v) => v.id === id);
+    if (sameJson(before, after)) continue;
+    out.push({ kind: !before ? 'added' : !after ? 'removed' : 'changed', subject: `Filter “${(after ?? before)!.name}”`, detail: after?.when ?? '' });
+  }
+
   if (!sameJson(a.edit, b.edit)) {
     const keys = b.edit?.keys?.length ?? 0;
     const detail = [b.edit?.confirmAbove && `asks above ${b.edit.confirmAbove} cells`, b.edit?.shorthand === false && 'no shorthand', keys && `${keys} key${keys > 1 ? 's' : ''}`].filter(Boolean);

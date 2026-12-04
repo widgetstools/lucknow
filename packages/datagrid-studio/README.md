@@ -100,13 +100,17 @@ function) the Alerts panel; with `gridOptions` the Grid options panel. It depend
   AlertDialog).
 - `ColumnInspector.tsx` (the studio and the column editor), `ColumnTree.tsx` (the column list),
   `GroupEditor.tsx`, `RulesPanel.tsx` (rule list and editor), `CalculatedEditor.tsx`,
-  `EditingTab.tsx`, `AlertsPanel.tsx` (alert list, log and editor), `OptionsPanel.tsx`,
+  `EditingTab.tsx`, `AlertsPanel.tsx` (alert list, log and editor), `FiltersPanel.tsx` (saved
+  filters with live counts, and their editor), `OptionsPanel.tsx`,
   `CommandPalette.tsx`, `types.ts`.
 - `src/composites`: what the editors share: `StudioShell` (the sheet, list pane and editor header
   and footer), `TextSections` (text, fill and alignment), `FieldRow` and `Section` (label, reset), `StyleFields`,
   `ColorField` (token swatches or any CSS color), `BorderEditor` (per side), `OrderedList` (drag by
   the grip, or Alt+↑/↓), `Stepper`, `AlignField`, `CommitInput`, `ExpressionEditor` and `ExprStatus`, and `ExprField` (an expression applied
-  with Apply or ⌘Enter once it checks, with Revert).
+  with Apply or ⌘Enter once it checks, with Revert; `builder` adds "Build without typing"), and
+  `ConditionBuilder` (column, a test that suits its type, a value, line by line, all or any; `writeCondition`
+  writes the expression). Rules (Leave out and Delete included), alerts and saved filters can all be made
+  with it.
 - `src/lib/changes.ts`: which properties differ from the saved layout, for the footer's list.
 
 `npm test`, `npm run typecheck`, `npm run build` (from this folder, or with `-w @widgetstools/datagrid-studio`).

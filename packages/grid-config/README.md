@@ -34,6 +34,13 @@ Grid Studio's layout model, with no React and no DOM:
   (name, target cells/row/header, columns, condition, style, stop, flash when a row starts to match,
   a corner mark color, and for cells rules a number format over the column's own: style, decimals,
   separators, scale, negatives, prefix and suffix), `rule.remove`, `rule.reorder`, `rule.toggle`.
+  A rule's target (`RULE_TARGETS`) is cells, row, header, `exclude` (leave the rows out while it
+  holds) or `delete` (remove rows as they come to match).
+  Saved filters (`views`, at most 50: a name, a condition, a pill color): `view.save` (adds, or
+  replaces the one with that id) and `view.remove`. `parseFilterText(text, 'number' | 'date')` reads
+  typed filter text (`>100`, `100..150`, `5k`, `Q1 2025`, `last 7 days`) as an AG Grid filter model,
+  or says why it can't; `filterModelText` writes a model back; `filterModelExpression(model, name)`
+  turns a column's filter model into a condition (dates are skipped and listed).
   Theme (`theme`): `theme.update` sets density (compact or comfortable) and grid colors (tick up and
   down, change flash, hover, selection, range, alternate and pinned rows, header, grid lines), each
   with a light and a dark value; `null` resets one.

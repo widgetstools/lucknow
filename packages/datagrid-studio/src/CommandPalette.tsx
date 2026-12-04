@@ -120,7 +120,8 @@ function buildItems({ controller, columns, colId, actions, onOpen, panels }: Com
     items.push(open(c.id, `Customize ${c.name}`, `column inspector settings format header cells ${c.id}`, undefined, c.id, c.id === colId ? (MAC ? '⌘I' : 'Ctrl+I') : undefined));
   items.push(open('list', 'All columns and groups', 'column list group show hide pin', { list: true }));
   if (panels.rules) {
-    items.push(open('rules', 'Rules', 'conditional formatting highlight', { section: 'rules' }));
+    items.push(open('rules', 'Rules', 'conditional formatting highlight leave out delete rows', { section: 'rules' }));
+    items.push(open('filters', 'Saved filters', 'pills views filter', { section: 'filters' }));
     items.push(open('calc', 'Add calculated column', 'formula expression new', { section: 'calculated', after: colId }));
   }
   if (panels.alerts) items.push(open('alerts', 'Alerts', 'notify toast log', { section: 'alerts' }));

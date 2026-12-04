@@ -29,6 +29,10 @@ import {
   alertSchema,
   editCheckSchema,
   editKeySchema,
+  viewSchema,
+  RULE_TARGETS,
+  type RuleTarget,
+  type View,
   editorSettingsSchema,
   type EditSettings,
   type Alert,
@@ -60,6 +64,7 @@ export interface ExplainContext {
   calcName?: (calcId: string) => string | undefined;
   alertName?: (alertId: string) => string | undefined;
   templateName?: (templateId: string) => string | undefined;
+  viewName?: (viewId: string) => string | undefined;
 }
 
 /**
@@ -626,7 +631,7 @@ export const ruleAdd = defineOp(
 
 const rulePatch = z.strictObject({
   name: label,
-  target: z.enum(['cells', 'row', 'header']),
+  target: z.enum(RULE_TARGETS as [RuleTarget, ...RuleTarget[]]),
   columns: members.nullable(),
   when: expressionSchema,
   style: textPatchSchema,
@@ -635,6 +640,14 @@ const rulePatch = z.strictObject({
   mark: cssColor.nullable(),
   format: valueFormatPatchSchema.nullable(),
 }).partial();
+
+const TARGET_WORDS: Record<RuleTarget, string> = {
+  cells: 'applies to cells',
+  row: 'applies to the whole row',
+  header: 'applies to headers',
+  exclude: 'leaves matching rows out',
+  delete: 'deletes rows as they start to match',
+};
 
 export const ruleUpdate = defineOp(
   'rule.update',
@@ -674,7 +687,7 @@ export const ruleUpdate = defineOp(
       const parts = [
         op.patch.name && `renamed “${op.patch.name}”`,
         op.patch.when && 'new condition',
-        op.patch.target && `applies to ${op.patch.target === 'cells' ? 'cells' : op.patch.target === 'row' ? 'the whole row' : 'headers'}`,
+        op.patch.target && TARGET_WORDS[op.patch.target],
         op.patch.columns !== undefined && (op.patch.columns?.length ? `columns ${columnList(op.patch.columns, ctx)}` : 'no columns'),
         op.patch.style && describe(op.patch.style),
         op.patch.stop !== undefined && (op.patch.stop ? 'stops later rules' : 'later rules still checked'),
@@ -979,6 +992,37 @@ export const editRemoveKey = defineOp(
   },
 );
 
+/* ───────────── Views ───────────── */
+
+function withViews(layout: Layout, views: readonly View[]): Layout {
+  const { views: _v, ...rest } = layout;
+  return views.length ? { ...rest, views } : rest;
+}
+
+/** Adds a saved filter, or replaces the one with its id. */
+export const viewSave = defineOp(
+  'view.save',
+  { view: viewSchema },
+  {
+    apply: (layout, op) => {
+      const views = layout.views ?? [];
+      const at = views.findIndex((v) => v.id === op.view.id);
+      if (at >= 0 && sameJson(views[at], op.view)) return layout;
+      return withViews(layout, at < 0 ? [...views, op.view] : views.map((v, i) => (i === at ? op.view : v)));
+    },
+    explain: (op) => `filter “${op.view.name}” saved`,
+  },
+);
+
+export const viewRemove = defineOp(
+  'view.remove',
+  { id: z.string() },
+  {
+    apply: (layout, op) => (layout.views?.some((v) => v.id === op.id) ? withViews(layout, layout.views.filter((v) => v.id !== op.id)) : layout),
+    explain: (op, ctx) => `filter “${ctx.viewName?.(op.id) ?? op.id}” deleted`,
+  },
+);
+
 /* ───────────── Theme ───────────── */
 
 const THEME_NAMES: Record<(typeof THEME_COLORS)[number], string> = {
@@ -1079,6 +1123,8 @@ export const OPERATIONS = [
   optionsSet,
   optionsReset,
   themeUpdate,
+  viewSave,
+  viewRemove,
   editUpdate,
   editSaveKey,
   editRemoveKey,

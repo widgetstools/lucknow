@@ -8,6 +8,11 @@
         {
           "id": "desk-default",
           "name": "Desk default",
+          "views": [
+            { "id": "open", "name": "Open orders", "when": "[Status] IN (\"NEW\", \"PARTIALLY_FILLED\")", "color": "var(--positive, #16a34a)" },
+            { "id": "big", "name": "Big tickets", "when": "[Notional] >= 1000000", "color": "var(--warning, #d4a017)" },
+            { "id": "aapl-sells", "name": "AAPL sells", "when": "[Symbol] = \"AAPL\" AND [Side] = \"SELL\"" }
+          ],
           "columns": {
             "qty": { "format": { "thousands": true, "decimals": 0 } },
             "price": { "format": { "decimals": 2, "thousands": true } },

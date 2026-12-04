@@ -3,6 +3,7 @@ import { createContext, useContext } from 'react';
 
 import type { EditJournal } from './edits';
 import type { FormatStore } from './format';
+import type { RowViews } from './views';
 import type { LayoutSession } from './layouts/session';
 import type { StudioRequest } from './types';
 
@@ -15,6 +16,8 @@ export interface DataGridContextValue<TData = any> {
   layouts: LayoutSession | null;
   /** Every cell edit with its before and after, undo and redo, and bulk edits over the selection. */
   journal: EditJournal<TData>;
+  /** Saved filters (pills): which are on, their live counts, and toggling them. */
+  views: RowViews<TData>;
   /** Creates the row the edit toolbar's Add button inserts (the `newRow` prop, or `{}`). */
   newRow: () => Partial<TData>;
   /**

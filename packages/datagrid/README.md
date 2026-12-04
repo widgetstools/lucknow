@@ -219,7 +219,8 @@ or its first displayed value is a number.
 
 **Quick filter.** Filters rows on every column (`quickFilterText`, debounced by 150 ms). Escape clears
 it. Shows "N of M rows" while anything filters, and a Clear column filters button while column
-filters are set.
+filters are set. Below it, the layout's **saved filters** as pills, with
+Save filter, Edit filters and Filter row (see Saved filters and row rules).
 
 **Edit.** Editing on/off sets `defaultColDef.editable` (a column's own `editable` still wins). Add row
 inserts `newRow()` at the top and, when editing is on, starts editing its first editable cell. Delete
@@ -388,6 +389,32 @@ Repricing 500 selected orders (× 1.01) is one previewed, checked change, one jo
 undo; the click, the write and the repaint take well under half a second on a 2,000-row book
 (`test/visual/edits.test.tsx`).
 
+## Saved filters and row rules
+
+A **saved filter** (a layout `view`: a name, a condition and a pill color) shows as a pill under the
+quick filter, with its live count: the rows it matches of all rows, whatever else filters, kept up to
+date from transactions four times a second at most. One click shows only its rows; with several on,
+a row must match every one. **Save filter** turns the column filters set now into a saved filter
+(set, number and text filters, and their combinations; date filters are left out) and clears them,
+so the new pill does the filtering. **Edit filters** opens the studio's Saved filters panel, and the
+palette has "Filter by …" for each one.
+
+**Filter row** turns on the floating filters. On columns with `agNumberColumnFilter` or
+`agDateColumnFilter` they read typed text: `>100`, `<=5k`, `100..150`, `100-150`, `!=0` for numbers;
+`2025-03-31`, `Q1 2025`, `Mar 2025`, `2025`, `today`, `this month`, `last 7 days`, `>2025-01-01` and
+ranges for dates. Text it can't read is marked (the reason in its tooltip) and leaves the filter as it
+was. A column's own `floatingFilterComponent` wins. AG Grid Enterprise's `filter: true` is the Set
+filter, which keeps its own floating filter.
+
+Two rule targets act on rows instead of styling them: **Leave out** hides the rows the condition holds
+for while it holds, and **Delete** removes rows from the grid as they arrive or change to match
+(`[Qty] = 0`). Both sit on the grid's external filter and transactions, next to the app's own
+`isExternalFilterPresent` and `doesExternalFilterPass`, which still apply. `useDataGrid().views` is the
+`RowViews`: `isOn(id)`, `toggle(id)`, `count(id)` and `subscribe(fn)`, for your own pills.
+
+`test/visual/views.test.tsx` checks a pill's live count and one-click filter on 2,000 rows, leave-out
+and delete rules on live updates, and typed filters saved as a pill.
+
 ## Grid options and the command palette
 
 **Grid options** on the main toolbar opens a drawer with every current AG Grid option (337 for 36.2), with
@@ -475,7 +502,8 @@ callback replaces ours).
 ## Exports
 
 - `DataGrid` and its props type `DataGridProps`
-- `useDataGrid()` returns `{ api, formats, layouts, journal, openInspector, newRow, exportFileName }` inside `<DataGrid>`
+- `useDataGrid()` returns `{ api, formats, layouts, journal, views, openInspector, newRow, exportFileName }` inside `<DataGrid>`
+- `RowViews` (saved filters and row rules), and `TypedFloatingFilter` with `typedFilterKind(colDef)` for typed filters on your own columns
 - `EditJournal` and its types `EditPlan`, `EditCell`, `EditSource`, `JournalEntry`
 - Grid Studio: the `StudioModule` and `ColumnInspectorProps` types and `headerTemplate`
 - Toolbar pieces: `Toolbar`, `ToolbarButton`, `ToolbarGroup`, `ToolbarSeparator`, `ToolbarSpacer`, `Icons`

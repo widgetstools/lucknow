@@ -46,6 +46,9 @@ export {
   editingSettingsSchema,
   editKeySchema,
   editSettingsSchema,
+  viewSchema,
+  RULE_TARGETS,
+  type View,
   type EditKey,
   type EditSettings,
   editorSettingsSchema,
@@ -125,3 +128,4 @@ export { codeIssue, formatCode, isDateCode, parseCode, toDate } from './code';
 export { findTemplate, mergeFormats, resolveFormat, templateIdFor } from './templates';
 export * from './expr';
 export { EDIT_OPS, EDIT_SYMBOLS, applyEdit, describeEdit, parseAmount, type EditOp } from './edits';
+export { filterModelExpression, filterModelText, parseFilterText, type FilterKind, type FilterModel, type FilterParse } from './filters';

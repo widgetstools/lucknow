@@ -17,7 +17,12 @@ import { Switch } from './ui/switch';
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
 import { Tooltip } from './ui/tooltip';
 
-const TARGETS: Record<RuleTarget, string> = { cells: 'Cells', row: 'Whole row', header: 'Header' };
+const TARGETS: Record<RuleTarget, string> = { cells: 'Cells', row: 'Whole row', header: 'Header', exclude: 'Leave out', delete: 'Delete' };
+/** What the row rules do, under the target. */
+const ROW_RULES: Partial<Record<RuleTarget, string>> = {
+  exclude: 'Matching rows are left out of the grid while the condition holds, and come back when it stops.',
+  delete: 'Rows are deleted from the grid as they arrive or change to match. They come back only when the app sends them again.',
+};
 const fmt = new Intl.NumberFormat();
 
 /** The next free id with a prefix: rule-1, rule-2, … */
@@ -102,7 +107,7 @@ export function RuleList({ controller, expressions, selected, onSelect }: { cont
         </ul>
       ) : (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-xs text-muted-foreground">
-          <p className="m-0">Rules color cells, rows or headers when a condition holds, such as large sells or stale prices.</p>
+          <p className="m-0">Rules color cells, rows or headers when a condition holds, such as large sells or stale prices, or leave rows out or delete them.</p>
           <Button size="sm" onClick={add}>
             <Plus /> New rule
           </Button>
@@ -165,7 +170,8 @@ export function RuleEditor({
               ))}
             </ToggleGroup>
           </FieldRow>
-          {rule.target !== 'row' && <ColumnsField columns={columns} value={rule.columns ?? []} onChange={(ids) => update({ columns: ids.length ? ids : null })} />}
+          {ROW_RULES[rule.target] && <p className="m-0 pb-1 text-xs text-muted-foreground">{ROW_RULES[rule.target]}</p>}
+          {(rule.target === 'cells' || rule.target === 'header') && <ColumnsField columns={columns} value={rule.columns ?? []} onChange={(ids) => update({ columns: ids.length ? ids : null })} />}
         </Section>
 
         <Section title="When">
@@ -176,6 +182,7 @@ export function RuleEditor({
               onApply={(when) => update({ when })}
               expressions={expressions}
               placeholder='[Notional] >= 1000000 AND [Side] = "SELL"'
+              builder={rule.target !== 'header'}
               describe={(src) => <Matches src={src} expressions={expressions} header={rule.target === 'header'} />}
             />
           ) : (
@@ -183,24 +190,28 @@ export function RuleEditor({
           )}
         </Section>
 
-        <TextSections value={rule.style} onPatch={(style) => update({ style })} what={rule.target === 'header' ? 'header' : 'cell'} />
-        {rule.target === 'cells' && <NumberSection title="Numbers in matching cells" format={rule.format} signColors={false} onPatch={(format) => update({ format })} />}
+        {!ROW_RULES[rule.target] && (
+          <>
+            <TextSections value={rule.style} onPatch={(style) => update({ style })} what={rule.target === 'header' ? 'header' : 'cell'} />
+            {rule.target === 'cells' && <NumberSection title="Numbers in matching cells" format={rule.format} signColors={false} onPatch={(format) => update({ format })} />}
 
-        <Section title="Then">
-          <FieldRow label="Stop">
-            <Switch aria-label="Stop checking later rules" checked={!!rule.stop} onCheckedChange={(stop) => update({ stop })} />
-            <span className="text-xs text-muted-foreground">Stop checking later rules where this matches</span>
-          </FieldRow>
-          {rule.target !== 'header' && (
-            <FieldRow label="Flash">
-              <Switch aria-label="Flash when a row starts to match" checked={!!rule.flash} onCheckedChange={(flash) => update({ flash })} />
-              <span className="text-xs text-muted-foreground">When a row starts to match</span>
-            </FieldRow>
-          )}
-          <FieldRow label="Corner mark" changed={!!rule.mark} onReset={() => update({ mark: null })}>
-            <ColorField label="Corner mark" value={rule.mark} swatches={MARKS} onChange={(mark) => update({ mark: mark ?? null })} />
-          </FieldRow>
-        </Section>
+            <Section title="Then">
+              <FieldRow label="Stop">
+                <Switch aria-label="Stop checking later rules" checked={!!rule.stop} onCheckedChange={(stop) => update({ stop })} />
+                <span className="text-xs text-muted-foreground">Stop checking later rules where this matches</span>
+              </FieldRow>
+              {rule.target !== 'header' && (
+                <FieldRow label="Flash">
+                  <Switch aria-label="Flash when a row starts to match" checked={!!rule.flash} onCheckedChange={(flash) => update({ flash })} />
+                  <span className="text-xs text-muted-foreground">When a row starts to match</span>
+                </FieldRow>
+              )}
+              <FieldRow label="Corner mark" changed={!!rule.mark} onReset={() => update({ mark: null })}>
+                <ColorField label="Corner mark" value={rule.mark} swatches={MARKS} onChange={(mark) => update({ mark: mark ?? null })} />
+              </FieldRow>
+            </Section>
+          </>
+        )}
       </div>
 
       <EditorFooter>
@@ -216,7 +227,10 @@ export function RuleEditor({
   );
 }
 
-const updateOp = (id: string, patch: { name?: string; target?: RuleTarget; columns?: string[] | null; when?: string; style?: object; stop?: boolean; flash?: boolean; mark?: string | null; format?: object | null }) => ({
+const updateOp = (
+  id: string,
+  patch: { name?: string; target?: RuleTarget; columns?: string[] | null; when?: string; style?: object; stop?: boolean; flash?: boolean; mark?: string | null; format?: object | null },
+) => ({
   op: 'rule.update' as const,
   id,
   patch,

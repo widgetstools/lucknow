@@ -170,8 +170,22 @@ export interface CalculatedColumn {
   after?: string;
 }
 
-/** Where a rule's style goes: matching cells of some columns, whole rows, or headers. */
-export type RuleTarget = 'cells' | 'row' | 'header';
+/**
+ * What a rule does: style matching cells of some columns, whole rows or headers; leave matching rows
+ * out (hidden while the condition holds); or delete rows from the grid when they start to match.
+ */
+export type RuleTarget = 'cells' | 'row' | 'header' | 'exclude' | 'delete';
+export const RULE_TARGETS: readonly RuleTarget[] = ['cells', 'row', 'header', 'exclude', 'delete'];
+
+/** A saved filter, shown as a pill with its live count: one click shows only the rows it matches. */
+export interface View {
+  id: string;
+  name: string;
+  /** A condition on the row: [Status] = "NEW" OR [Status] = "PARTIALLY_FILLED". */
+  when: string;
+  /** The pill's color. */
+  color?: string;
+}
 
 /**
  * A conditional style. Rules are checked top to bottom: an earlier rule's style wins where two
@@ -269,6 +283,8 @@ export interface Layout {
   /** Saved format templates, by id. Built-in templates (`price`, `pnl`, …) need no entry. */
   templates?: Readonly<Record<string, FormatTemplateDef>>;
   edit?: EditSettings;
+  /** Saved filters, as pills, in order. */
+  views?: readonly View[];
   /** Column arrangement, sort, filters and grouping, captured when the layout is saved. */
   state?: LayoutGridState;
 }
@@ -397,6 +413,13 @@ export const editSettingsSchema: z.ZodType<EditSettings> = z.strictObject({
     .optional(),
 });
 
+export const viewSchema: z.ZodType<View> = z.strictObject({
+  id: z.string().regex(/^[\w-]{1,64}$/),
+  name: z.string().trim().min(1).max(60),
+  when: expressionSchema,
+  color: cssColor.optional(),
+});
+
 export const editingSettingsSchema: z.ZodType<EditingSettings> = z.strictObject({
   editable: z.union([z.boolean(), expressionSchema]).optional(),
   editor: editorSettingsSchema.optional(),
@@ -445,7 +468,7 @@ export const calculatedColumnSchema: z.ZodType<CalculatedColumn> = z.strictObjec
 export const ruleSchema: z.ZodType<Rule> = z.strictObject({
   id: groupIdSchema,
   name: z.string().trim().min(1).max(100),
-  target: z.enum(['cells', 'row', 'header']),
+  target: z.enum(RULE_TARGETS as [RuleTarget, ...RuleTarget[]]),
   columns: z.array(colIdSchema).max(1000).optional(),
   when: expressionSchema,
   style: textFormatSchema,
@@ -478,6 +501,11 @@ export const layoutSchema: z.ZodType<Layout> = z.strictObject({
     .refine((t) => Object.keys(t).length <= 200, 'At most 200 templates')
     .optional(),
   edit: editSettingsSchema.optional(),
+  views: z
+    .array(viewSchema)
+    .max(50)
+    .refine((v) => new Set(v.map((x) => x.id)).size === v.length, 'Each view id once')
+    .optional(),
   state: z
     .strictObject(Object.fromEntries(LAYOUT_STATE_KEYS.map((k) => [k, z.json().optional()])) as Record<LayoutStateKey, z.ZodOptional<z.ZodJSONSchema>>)
     .optional(),

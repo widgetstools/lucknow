@@ -1693,3 +1693,87 @@
   width: 64px;
   margin: 0;
 }
+
+/* ───────────── Saved filter pills and the typed filter row ───────────── */
+
+.wt-dg-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-left: 8px;
+}
+
+.wt-dg-pill {
+  --wt-dg-pill: var(--wt-dg-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 4px 0 8px;
+  border: 1px solid var(--wt-dg-border);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.wt-dg-pill:hover {
+  background: var(--wt-dg-hover);
+}
+
+.wt-dg-pill[aria-pressed='true'] {
+  border-color: color-mix(in oklab, var(--wt-dg-pill) 60%, transparent);
+  background: color-mix(in oklab, var(--wt-dg-pill) 16%, transparent);
+}
+
+.wt-dg-pill:focus-visible {
+  outline: 2px solid var(--ring, currentColor);
+  outline-offset: 1px;
+}
+
+.wt-dg-pill-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--wt-dg-pill);
+}
+
+.wt-dg-pill-count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--wt-dg-hover);
+  color: var(--wt-dg-muted);
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.wt-dg-typed-filter {
+  display: flex;
+  width: 100%;
+}
+
+.wt-dg-typed-filter input {
+  width: 100%;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--wt-dg-border);
+  border-radius: var(--wt-dg-radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.wt-dg-typed-filter input:focus-visible {
+  outline: 2px solid var(--ring, currentColor);
+  outline-offset: -1px;
+}
+
+.wt-dg-typed-filter input[aria-invalid='true'] {
+  border-color: var(--negative, #dc2626);
+}

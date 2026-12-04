@@ -11,6 +11,7 @@ import { AlertCenter, AlertWatcher } from './alerts';
 import { bindColumns, ColumnSync, ownColumnName } from './columns';
 import { EditingDefs } from './editing';
 import { EditJournal } from './edits';
+import { RowViews } from './views';
 import { ExpressionRuntime } from './expressions';
 import { FormatStore } from './format';
 import { OptionSync } from './options';
@@ -102,6 +103,8 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
   );
   // Every cell edit, bulk edit and key, with undo.
   const [journal] = useState(() => new EditJournal<TData>(expressions, editing, () => formats.layout.layout, (id) => formats.layout.columnName?.(id) ?? id));
+  // Saved filters as pills, and rules that leave rows out or delete them.
+  const [views] = useState(() => new RowViews<TData>(expressions, () => formats.layout.layout));
   const [sync] = useState(() => new ColumnSync((id) => formats.layout.layout.columns[id], formats, () => formats.layout.layout.groups, expressions, editing));
   const [watcher, setWatcher] = useState<AlertWatcher<TData> | null>(null);
   // The layout's grid options. One the grid only reads at creation makes it again (a new
@@ -187,6 +190,7 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
     const detachExpressions = expressions.attach(created, el, formats.subscribe);
     const detachExcel = excel.attach(created, el);
     const detachJournal = journal.attach(created, el);
+    const detachViews = views.attach(created, formats.subscribe);
     const alertWatcher = new AlertWatcher<TData>(expressions, created, alerts);
     const unhearAlerts = alerts.subscribe((n) => n && propsRef.current.onAlert?.(n));
     const onCommitted = (e: { colDef: { colId?: string; field?: string }; column: { getColId(): string }; data: unknown; source?: string }) =>
@@ -213,13 +217,14 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
       detachExpressions();
       detachExcel();
       detachJournal();
+      detachViews();
       unhearTheme();
       detachTheme();
       unbindColumns();
       setApi(null);
       created.destroy();
     };
-  }, [formats, layouts, seed, sync, expressions, alerts, editing, journal, optionSync, theme, generation]);
+  }, [formats, layouts, seed, sync, expressions, alerts, editing, journal, views, optionSync, theme, generation]);
 
   // Opens the inspector on a column: the one asked for, else the focused cell's, else the first.
   // The request opens a group or the column list; without one it shows the column.
@@ -289,17 +294,18 @@ function DataGridImpl<TData = any>(props: DataGridProps<TData>) {
       formats,
       layouts,
       journal,
+      views,
       openInspector: Inspector ? openInspector : null,
       newRow: () => propsRef.current.newRow?.() ?? {},
       get exportFileName() {
         return propsRef.current.exportFileName ?? 'export';
       },
     }),
-    [api, formats, layouts, journal, Inspector, openInspector],
+    [api, formats, layouts, journal, views, Inspector, openInspector],
   );
 
   // Read when the palette opens: which exports there are, whether editing is on, unsaved changes.
-  const paletteActions = useMemo(() => (api && palette ? gridActions(api, layouts, propsRef.current.exportFileName ?? 'export') : []), [api, layouts, palette]);
+  const paletteActions = useMemo(() => (api && palette ? gridActions(api, layouts, propsRef.current.exportFileName ?? 'export', views, formats.layout.layout) : []), [api, layouts, views, formats, palette]);
 
   const hasCustom = children != null && children !== false;
   const show = { ...visibility, custom: visibility.custom && hasCustom };

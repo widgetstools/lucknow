@@ -47,6 +47,7 @@ describe('Command palette', () => {
       expect.stringMatching(/^Customize Px(⌘I|Ctrl\+I)$/),
       'All columns and groups',
       'Rules',
+      'Saved filters',
       'Add calculated column',
       'Grid options',
     ]);

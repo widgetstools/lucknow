@@ -364,3 +364,54 @@ describe('Grid options', () => {
     expect(screen.getByRole('list', { name: 'Grid options' })).toBeTruthy();
   });
 });
+
+describe('Condition builder', () => {
+  // Radix Select reads pointer capture and scrolls its options into view: jsdom has neither.
+  Object.assign(Element.prototype, { hasPointerCapture: () => false, releasePointerCapture: () => {}, scrollIntoView: () => {} });
+  const pick = (label: string, option: string) => {
+    fireEvent.pointerDown(screen.getByRole('combobox', { name: label }), { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    fireEvent.click(screen.getByRole('option', { name: option }));
+  };
+
+  it('makes a rule that leaves rows out without typing an expression', () => {
+    const { controller } = setup({ section: 'rules' });
+    fireEvent.click(screen.getAllByRole('button', { name: 'New rule' })[0]!);
+    fireEvent.click(screen.getByRole('radio', { name: 'Leave out' }));
+    expect(controller.layout.rules![0]!.target).toBe('exclude');
+    // A rule that leaves rows out has no style.
+    expect(screen.queryByRole('radio', { name: 'Bold' })).toBeNull();
+    expect(screen.getByText(/left out of the grid while the condition holds/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Build without typing' }));
+    pick('Column 1', 'Side');
+    pick('Test 1', 'is one of');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Value 1' }), { target: { value: 'SELL, "SHORT"' } });
+    expect(screen.getByRole('status').textContent).toContain('matches 2 of 3 rows');
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(controller.layout.rules![0]!.when).toBe('[Side] IN ("SELL", """SHORT""")');
+
+    // Another line, any of them.
+    fireEvent.click(screen.getByRole('button', { name: 'Add a line' }));
+    pick('Column 2', 'Notional');
+    pick('Test 2', 'more than');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Value 2' }), { target: { value: '1,000,000' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Any of these' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(controller.layout.rules![0]!.when).toBe('[Side] IN ("SELL", """SHORT""") OR [Notional] > 1000000');
+  });
+
+  it('makes a saved filter, with its live count, in the Saved filters panel', () => {
+    const { controller } = setup({ section: 'filters' });
+    fireEvent.click(screen.getAllByRole('button', { name: 'New filter' })[0]!);
+    expect(controller.layout.views).toEqual([{ id: 'view-1', name: 'Filter 1', when: 'TRUE' }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Build without typing' }));
+    pick('Column 1', 'Notional');
+    pick('Test 1', 'at least');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Value 1' }), { target: { value: '500000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(controller.layout.views![0]!.when).toBe('[Notional] >= 500000');
+    expect(within(screen.getByRole('list', { name: 'Saved filters' })).getByText('2')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete filter' }));
+    expect(controller.layout.views).toBeUndefined();
+  });
+});

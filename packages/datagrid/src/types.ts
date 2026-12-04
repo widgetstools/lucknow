@@ -69,8 +69,8 @@ export interface StudioRequest {
   group?: string;
   list?: boolean;
   pick?: readonly string[];
-  /** Rules, alerts, grid options (an option to show), or a calculated column (an id to edit, or none for a new one, placed after `after`). */
-  section?: 'rules' | 'alerts' | 'calculated' | 'options';
+  /** Rules, alerts, saved filters, grid options (an option to show), or a calculated column (an id to edit, or none for a new one, placed after `after`). */
+  section?: 'rules' | 'alerts' | 'calculated' | 'options' | 'filters';
   item?: string;
   after?: string;
 }

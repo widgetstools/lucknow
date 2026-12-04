@@ -34,6 +34,7 @@ import {
 import type { Batch, ExpressionRuntime } from './expressions';
 import { excelClass } from './excel';
 import type { EditingDefs } from './editing';
+import { TypedFloatingFilter, typedFilterKind } from './typedFilter';
 import { groupDefs, same } from './groups';
 
 /** Lucide paths (24×24, stroked) for the header icons a layout may name. */
@@ -248,6 +249,7 @@ const KEYS = [
   'editable',
   'cellEditor',
   'cellEditorParams',
+  'floatingFilterComponent',
 ] as const;
 type Key = (typeof KEYS)[number];
 type Patch = Partial<Pick<ColDef, Key>>;
@@ -425,6 +427,8 @@ export class ColumnSync {
     const headerClasses = headerClassesOf(h);
     if (headerClasses.length) want.headerClass = withHeaderClasses(own.headerClass, headerClasses, (make) => this.callback(`hc:${id}`, own.headerClass, make));
     if (this.editing) Object.assign(want, this.editing.patch(id, column?.editing, own, def));
+    // Number and date columns read typed filters (>100, Q1 2025) in the filter row.
+    if (own.floatingFilterComponent === undefined && typedFilterKind(def)) want.floatingFilterComponent = TypedFloatingFilter;
     return want;
   }
 

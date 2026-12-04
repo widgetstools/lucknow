@@ -53,6 +53,7 @@ import { GroupEditor } from './GroupEditor';
 import { OptionsPanel } from './OptionsPanel';
 import { TemplatesSection } from './Templates';
 import { columnChanges, type ColumnChange } from './lib/changes';
+import { FilterEditor, FilterList } from './FiltersPanel';
 import { RuleEditor, RuleList } from './RulesPanel';
 import type { ColumnStatePatch, InspectorColumn, StudioAlerts, StudioExpressions, StudioGridOptions, StudioRequest } from './types';
 import { Button } from './ui/button';
@@ -87,13 +88,13 @@ export interface ColumnInspectorProps {
 }
 
 /** Rules, alerts, grid options (an option to show), or a calculated column (an id, or null for a new one placed after `after`). */
-type Place = { kind: 'rules' | 'alerts' | 'options'; id: string | null } | { kind: 'calculated'; id: string | null; after?: string } | null;
+type Place = { kind: 'rules' | 'alerts' | 'filters' | 'options'; id: string | null } | { kind: 'calculated'; id: string | null; after?: string } | null;
 const sectionOf = (r: StudioRequest | undefined, has: { expressions: boolean; alerts: boolean; options: boolean }): Place =>
   r?.section === 'options' && has.options
     ? { kind: 'options', id: r.item ?? null }
     : !has.expressions
       ? null
-      : r?.section === 'rules' || (r?.section === 'alerts' && has.alerts)
+      : r?.section === 'rules' || r?.section === 'filters' || (r?.section === 'alerts' && has.alerts)
         ? { kind: r.section, id: r.item ?? null }
         : r?.section === 'calculated'
           ? { kind: 'calculated', id: r.item ?? null, after: r.after }
@@ -190,7 +191,9 @@ export function ColumnInspector({ controller, columns, colId, onColumnChange, on
     const rule = section.kind === 'rules' ? (rules.find((r) => r.id === section.id) ?? rules[0]) : undefined;
     const alertList = controller.layout.alerts ?? [];
     const alert = section.kind === 'alerts' ? (alertList.find((a) => a.id === section.id) ?? alertList[0]) : undefined;
-    const title = { rules: 'Rules', alerts: 'Alerts', options: 'Grid options', calculated: section.id ? 'Edit calculated column' : 'Add calculated column' }[section.kind];
+    const viewList = controller.layout.views ?? [];
+    const view = section.kind === 'filters' ? (viewList.find((v) => v.id === section.id) ?? viewList[0]) : undefined;
+    const title = { rules: 'Rules', alerts: 'Alerts', filters: 'Saved filters', options: 'Grid options', calculated: section.id ? 'Edit calculated column' : 'Add calculated column' }[section.kind];
     return (
       <TooltipProvider delayDuration={400}>
         <StudioShell
@@ -199,7 +202,9 @@ export function ColumnInspector({ controller, columns, colId, onColumnChange, on
           onClose={onClose}
           onKeyDown={onKeyDown}
           list={
-            section.kind === 'rules' ? (
+            section.kind === 'filters' ? (
+              <FilterList controller={controller} expressions={expressions} selected={view?.id ?? null} onSelect={(id) => setSection({ kind: 'filters', id })} />
+            ) : section.kind === 'rules' ? (
               <RuleList controller={controller} expressions={expressions} selected={rule?.id ?? null} onSelect={(id) => setSection({ kind: 'rules', id })} />
             ) : (
               section.kind === 'alerts' && alerts && <AlertList controller={controller} alerts={alerts} selected={alert?.id ?? null} onSelect={(id) => setSection({ kind: 'alerts', id })} />
@@ -218,6 +223,12 @@ export function ColumnInspector({ controller, columns, colId, onColumnChange, on
               onBack={toColumns}
               onClose={onClose}
             />
+          ) : section.kind === 'filters' ? (
+            view ? (
+              <FilterEditor key={view.id} controller={controller} view={view} expressions={expressions} onBack={toColumns} onClose={onClose} />
+            ) : (
+              <div className="flex flex-1 items-center justify-center p-6 text-xs text-muted-foreground">Add a filter to edit it here.</div>
+            )
           ) : section.kind === 'alerts' ? (
             alert && alerts ? (
               <AlertEditor key={alert.id} controller={controller} alert={alert} expressions={expressions} alerts={alerts} onBack={toColumns} onClose={onClose} />

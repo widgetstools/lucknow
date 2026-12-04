@@ -184,6 +184,7 @@ export function AlertEditor({
             expressions={expressions}
             placeholder={book ? 'SUM([Notional]) > 50000000' : 'ABS(PCT_CHANGE([Price])) >= 2%'}
             refuse={(r) => (book && r.expr.columns?.length ? 'A book alert reads totals, not a row: SUM([Notional]) > 50000000' : null)}
+            builder={!book}
             describe={(src) => (book ? `${expressions.preview(src, 1)[0]?.value === true ? 'true' : 'false'} now` : <Matches src={src} expressions={expressions} />)}
           />
           {status && !status.ok && <p className="m-0 pt-1 text-xs text-destructive">The saved condition doesn’t run: {status.issues[0]?.message}</p>}
