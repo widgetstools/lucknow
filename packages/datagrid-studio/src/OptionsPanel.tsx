@@ -77,7 +77,7 @@ export function OptionsPanel({
       <div className="flex flex-col gap-2 border-b border-border px-4 py-3">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input aria-label="Search grid options" placeholder="row height, pagination, tooltip…" className="pl-7" value={query} onChange={(e) => (setQuery(e.target.value), view === 'appearance' && setView('all'))} autoFocus />
+          <Input aria-label="Search grid options" placeholder="row height, pagination, tooltip…" className="pl-7" value={query} onChange={(e) => (setQuery(e.target.value), view === 'appearance' && setView('all'))} data-autofocus />
         </div>
         <ToggleGroup type="single" aria-label="Which options" value={view} onValueChange={(v) => v && setView(v as View)}>
           <ToggleGroupItem value="all">All {OPTION_CATALOGUE.length}</ToggleGroupItem>

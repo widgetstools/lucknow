@@ -1,5 +1,5 @@
 import type { CellClassParams, ColDef, ColGroupDef, GridApi, IRowNode, RowClassParams } from 'ag-grid-community';
-import { AggregateEngine, compileExpr, ExprError, type Alert, type CompiledExpr, type ExprColumn, type ExprIssue, type ExprType, type Layout, type Rule, type ValueFormat } from '@widgetstools/grid-config';
+import { AggregateEngine, compileExpr, ExprError, type Alert, type CompiledExpr, type ExprColumn, type ExprIssue, type ExprType, type Layout, type RowExplanation, type Rule, type ValueFormat } from '@widgetstools/grid-config';
 
 import { splitMessage, type MessagePart } from './alerts';
 import { cellStyleOf } from './format';
@@ -355,6 +355,17 @@ export class ExpressionRuntime<TData = any> {
     return r?.ok ? this.count(r.expr).matches : 0;
   }
 
+  /** The rules that hold for a row, switched-off ones included (marked), with the values each reads. */
+  explain(row: TData): RowExplanation['rules'] {
+    const names = new Map(this.columns().map((c) => [c.id, c.name]));
+    return (this.layoutOf().rules ?? []).flatMap((rule) => {
+      const r = this.rules.get(rule.id);
+      if (!r?.ok || rule.target === 'header' || r.expr.run(row) !== true) return [];
+      const values = r.expr.columns.map((id): [string, unknown] => [names.get(id) ?? id, this.value(id, row)]);
+      return [{ id: rule.id, name: rule.name, target: rule.target, when: rule.when, ...(rule.columns && { columns: [...rule.columns] }), ...(rule.off && { off: true }), values }];
+    });
+  }
+
   /** How many rows a condition holds for, out of how many, for the editor's live count. */
   count(src: string | CompiledExpr): { matches: number; rows: number } {
     const expr = typeof src === 'string' ? this.check(src) : { ok: true as const, expr: src };
@@ -693,6 +704,8 @@ export class ExpressionRuntime<TData = any> {
     // The grid sends rowDataUpdated for transactions too, before their own events: only new row data reloads.
     let rowData = api.getGridOption('rowData');
     const onRowData = () => {
+      // Clearing the rows is part of destroying the grid, when its options can no longer be read.
+      if (api.isDestroyed()) return;
       const next = api.getGridOption('rowData');
       if (next === rowData) return;
       rowData = next;

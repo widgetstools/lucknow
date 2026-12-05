@@ -201,7 +201,7 @@ const ROW_LIMIT = 100;
 function HistoryMenu({ journal }: { journal: EditJournal }) {
   const entries = journal.entries;
   return (
-    <ToolbarMenu label="Edit history" title="Edit history" trigger={<><Icons.history /><span>{journal.undoSize} to undo</span></>} className="wt-dg-history-trigger">
+    <ToolbarMenu label={`Edit history, ${journal.undoSize} to undo`} title="Edit history" trigger={<><Icons.history /><span>{journal.undoSize} to undo</span></>} className="wt-dg-history-trigger">
       {() => (
         <div className="wt-dg-history">
           <MenuLabel>

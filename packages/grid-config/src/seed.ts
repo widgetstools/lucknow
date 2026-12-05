@@ -44,7 +44,7 @@ export interface SeedLayout extends Omit<Layout, 'schemaVersion'> {
 
 const id = z.string().min(1).max(100);
 
-const seedColumnSchema = z.strictObject({
+export const seedColumnSchema = z.strictObject({
   colId: id,
   field: z.string().min(1).max(200).optional(),
   headerName: z.string().max(200).optional(),

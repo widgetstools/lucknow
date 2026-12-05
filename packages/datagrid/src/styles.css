@@ -1884,3 +1884,32 @@
 .wt-dg-pill.is-link .wt-dg-pill-count {
   font-family: var(--wt-dg-mono, ui-monospace, monospace);
 }
+
+/* ───────────── Changes from the dev bridge ───────────── */
+
+.wt-dg-draft {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 8px 4px 10px;
+  border-bottom: 1px solid var(--wt-dg-border);
+  background: color-mix(in oklab, var(--primary, #f3b88f) 12%, var(--wt-dg-bg));
+  font-size: 12px;
+}
+
+.wt-dg-draft > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--primary, currentColor);
+}
+
+.wt-dg-draft-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -1,6 +1,7 @@
 import type { LayoutStore } from './layouts/store';
 import type { ColDef, ColGroupDef, GridApi, GridOptions, Module } from 'ag-grid-community';
-import type { ExprColumn, ExprIssue, ExprType, LayoutController } from '@widgetstools/grid-config';
+import type { AssistantEvent, ExprColumn, ExprIssue, ExprType, LayoutController, RowExplanation } from '@widgetstools/grid-config';
+import type { AssistantSettings } from './assistant';
 import type { ComponentType, CSSProperties, ReactNode } from 'react';
 
 /** The five toolbar slots in the grid's head section, top to bottom. */
@@ -116,6 +117,23 @@ export interface CommandPaletteProps {
   /** Opens the studio on a column, or on rules, alerts, a calculated column or an option. */
   onOpen: (colId?: string, request?: StudioRequest) => void;
   panels: { rules: boolean; alerts: boolean; options: boolean };
+  /** Sends the words typed to the assistant, when the grid has one. */
+  onAsk?: (prompt: string) => void;
+  onClose: () => void;
+}
+
+/** What the assistant panel (⌘J) gets from the grid. */
+export interface AssistantPanelProps {
+  controller: LayoutController;
+  title: string;
+  layoutName?: string;
+  heldBack: readonly string[];
+  sample: number;
+  ask: (request: { prompt: string; history: unknown[] }, onEvent: (e: AssistantEvent) => void, signal: AbortSignal) => Promise<void>;
+  count: (src: string) => { matches: number; rows: number };
+  explainRow: () => RowExplanation | null;
+  starters: readonly string[];
+  prompt?: string;
   onClose: () => void;
 }
 
@@ -124,6 +142,8 @@ export interface StudioModule {
   ColumnInspector: ComponentType<ColumnInspectorProps>;
   /** ⌘K. Without it the shortcut does nothing. */
   CommandPalette?: ComponentType<CommandPaletteProps>;
+  /** ⌘J, with the `assistant` prop. */
+  AssistantPanel?: ComponentType<AssistantPanelProps>;
 }
 
 export interface DataGridProps<TData = any> {
@@ -195,6 +215,18 @@ export interface DataGridProps<TData = any> {
    * `studio={() => import('@widgetstools/datagrid-studio')}`. Read once.
    */
   studio?: () => Promise<StudioModule>;
+  /**
+   * Development only: loads the Grid Studio bridge, so Copilot or Claude Code (through
+   * `@widgetstools/grid-mcp`) can read this grid and send it changes, shown as a draft with Apply and
+   * Reject. Needs a `gridId`. Load it behind `import.meta.env.DEV` so production bundles leave it out:
+   * `bridge={import.meta.env.DEV ? () => import('@widgetstools/datagrid/bridge') : undefined}`. Read once.
+   */
+  bridge?: () => Promise<{ connectBridge: typeof import('./bridge').connectBridge }>;
+  /**
+   * The assistant (⌘J): the endpoint the app mounts with `@widgetstools/grid-assistant`, so the API
+   * key stays on the server, and the columns it never sees. Needs `studio`. Read once.
+   */
+  assistant?: AssistantSettings;
 
   className?: string;
   style?: CSSProperties;

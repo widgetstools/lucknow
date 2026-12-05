@@ -126,6 +126,20 @@ describe('LayoutController with saved layouts', () => {
     expect(c.layout.columns.price).toBeDefined();
   });
 
+  it('changes a preview in place, and taking it back leaves nothing to undo', () => {
+    const c = new LayoutController({ saved: v1 });
+    const bold = (on: boolean): Layout => ({ ...v1, columns: { price: { format: { bold: true, italic: on } }, qty: { format: { bold: on } } } });
+    c.replace(bold(true), 'Assistant: x', true);
+    c.replace(bold(false), 'Assistant: x', true);
+    expect(c.undoLabel).toBe('Assistant: x');
+    c.undo();
+    expect(c.canUndo).toBe(false);
+    c.redo();
+    c.replace(v1, 'Assistant: x', true);
+    expect(c.canUndo).toBe(false);
+    expect(c.dirty).toBe(false);
+  });
+
   it('saves with grid state, and undo keeps that state', () => {
     const c = new LayoutController({ saved: v1 });
     c.apply({ op: 'format.update', columns: ['qty'], patch: { italic: true } });

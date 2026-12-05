@@ -1,0 +1,32 @@
+{
+  "name": "@widgetstools/grid-assistant",
+  "version": "0.1.0",
+  "description": "Grid Studio's assistant endpoint: the app mounts it on its server, so the API key never reaches the browser. It asks Claude for changes to a grid's layout and streams back proposals the person previews and applies.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "eval": "node eval/run.ts"
+  },
+  "publishConfig": {
+    "access": "restricted"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "@widgetstools/grid-config": "0.1.0",
+    "zod": "^4.6.7"
+  }
+}

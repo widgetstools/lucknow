@@ -244,7 +244,7 @@ export const FormatToolbar = memo(function FormatToolbar() {
             <ToolbarButton label="Align center" showLabel={false} icon={<Icons.alignCenter />} pressed={text.align === 'center'} disabled={none} onClick={() => align('center')} />
             <ToolbarButton label="Align right" showLabel={false} icon={<Icons.alignRight />} pressed={text.align === 'right'} disabled={none} onClick={() => align('right')} />
             <ToolbarMenu
-              label="Font size"
+              label={`Font size ${text.fontSize ?? DEFAULT_FONT_SIZE}`}
               title={`Font size: ${text.fontSize ?? `${DEFAULT_FONT_SIZE} (default)`}`}
               trigger={<span className={cx('wt-dg-num', !text.fontSize && 'wt-dg-muted')}>{text.fontSize ?? DEFAULT_FONT_SIZE}</span>}
               active={!!text.fontSize}
@@ -310,12 +310,14 @@ export const FormatToolbar = memo(function FormatToolbar() {
               onClick={() => setNumber({ thousands: !format.thousands })}
             />
             <ToolbarMenu
-              label="Number format"
+              label={`Number format ${format.code ? (dateFormat ? 'DATE' : 'CODE') : numberStyle.short}`}
               title={`Number format: ${format.code ? (dateFormat ? `${dateFormat.group} ${dateFormat.label}` : format.code) : numberStyle.label}`}
               className="wt-dg-numfmt"
               trigger={
                 <>
-                  <span className="wt-dg-muted">#</span>
+                  <span className="wt-dg-muted" aria-hidden="true">
+                    #
+                  </span>
                   <span className="wt-dg-mono">{format.code ? (dateFormat ? 'DATE' : 'CODE') : numberStyle.short}</span>
                 </>
               }

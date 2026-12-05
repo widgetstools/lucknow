@@ -161,6 +161,10 @@ scope. The repo root is an npm workspace, so one install covers them all (needs 
 |---|---|
 | [`@widgetstools/design-system`](packages/design-system/README.md) | Light and dark design tokens (OKLCH, 2px corners, Geist), compatible with shadcn/ui and Tailwind v4, plus AG Grid themes built from the same tokens |
 | [`@widgetstools/datagrid`](packages/datagrid/README.md) | A vanilla AG Grid Enterprise grid in a React component, with main, format, quick filter and edit toolbars, an optional custom toolbar, and a grid that fills the remaining space |
+| [`@widgetstools/grid-config`](packages/grid-config/README.md) | Grid Studio's layout model: the layout schema and its migrations, the typed operations that change it, and the layout controller with draft and undo. No React, no DOM |
+| [`@widgetstools/datagrid-studio`](packages/datagrid-studio/README.md) | Grid Studio's editors (column sheet, rules, filters, alerts, calculated columns, grid options, command palette, assistant panel), built from shadcn/ui and loaded only when opened |
+| [`@widgetstools/grid-mcp`](packages/grid-mcp/README.md) | An MCP server (and VS Code extension) that edits `seed.json` and layout files with typed operations and drives a running dev grid. Development only |
+| [`@widgetstools/grid-assistant`](packages/grid-assistant/README.md) | The assistant's server endpoint: asks Claude for layout changes and streams back proposals to preview and apply; the API key stays on the server |
 
 ```bash
 npm install
@@ -179,6 +183,21 @@ npm test
 ```
 
 `npm run build`, `npm test` and `npm run typecheck` at the root run in every package.
+
+```bash
+npm run check:budgets
+```
+
+After a build, holds the grid packages to their budgets (`scripts/check-budgets.mjs`): lines of
+source per package, the gzipped size of what an app loads with the grid (`datagrid.js`,
+`datagrid.css`, `grid-config.js`), and that the studio, CodeMirror, the options catalogue and the
+assistant stay out of the grid's own bundle and load only when opened.
+
+CI (`.github/workflows/ci.yml`) runs the build, typecheck, tests (with the browser tests' timing
+budgets and accessibility checks) and the budget check on every push and pull request, on macOS, as
+the reference screenshots are Chromium on macOS. The assistant's eval against the Claude API costs
+money, so it runs only when started by hand (Run workflow, with "eval" ticked) and needs an
+`ANTHROPIC_API_KEY` secret.
 
 ## Tests
 

@@ -148,10 +148,20 @@ export class LayoutController {
   /**
    * Swaps in a whole layout as one undo step, e.g. restoring an earlier version. The layout is
    * checked first. Returns `undefined` when it is the same as the draft.
+   *
+   * With `amend`, a replace with the same label as the last undo step changes that step instead of
+   * adding one, and one that puts back the layout from before it removes the step: a preview can be
+   * shown, changed and taken back without leaving anything to undo.
    */
-  replace(input: unknown, label: string): LayoutChange | undefined {
+  replace(input: unknown, label: string, amend = false): LayoutChange | undefined {
     const layout = parseLayout(input);
     if (sameJson(layout, this.draft)) return undefined;
+    const last = this.past.at(-1);
+    if (amend && last?.label === label && !this.future.length) {
+      if (!sameJson(layout, last.layout)) return this.commit(layout, label, 'replace');
+      this.past.pop();
+      return this.commit(last.layout, label, 'replace');
+    }
     this.past.push({ layout: this.draft, label });
     if (this.past.length > this.limit) this.past.shift();
     this.future = [];

@@ -82,10 +82,37 @@ Saved layouts build on the same model:
 - **`seed.json`**: `parseSeed` checks it; a global layout carries anything a layout can (rules,
   theme, options, …), checked by the layout schema, and `seedLayout` turns it into a layout.
 - **Layout files**: `makeLayoutFile`, `parseLayoutFile`, `layoutFileName`, `freeName`.
+- **JSON Schema** for editors and MCP clients: `seedJsonSchema()` (`seed.json`),
+  `layoutFileJsonSchema()` (`.gridlayout.json`), `layoutJsonSchema()` and `opsJsonSchema()` (every
+  operation). Each comes from the same zod schemas that check the files, so an editor flags what
+  `parseSeed` would refuse.
 - **`diffLayouts(a, b)`**: the change list history and import show ("Price cells: aligned left →
   aligned right", "Sort").
-- The controller adds `replace()` (restore a version as one undo step), `load(saved, draft)` and
+- The controller adds `replace()` (restore a version as one undo step; with `amend`, a preview
+  that changes that step in place and leaves none when it is taken back), `load(saved, draft)` and
   `markSaved(layout)`.
+- **The assistant's wire format**, shared by `@widgetstools/grid-assistant` and the grid:
+  `AssistantContext` (columns with statistics, layout, sample rows, what is held back),
+  `AssistantRequest`, the `AssistantEvent` stream, `Proposal` and `RowExplanation`.
+  `checkProposal(layout, ops, columns)` checks each operation's shape, applies them, and checks the
+  expressions they add or change against the columns, calculated ones included
+  (`expressionColumns`); `isRemoval(op)` says when Apply asks again.
+- **Migrations**: every layout carries the `schemaVersion` it was saved with. `parseLayout` and
+  `parseLayoutFile` run `migrateLayout` first, which takes an older layout up one version at a time
+  through `MIGRATIONS` (none yet: version 1 is the first). A layout from a newer version throws
+  `LayoutVersionError` rather than being read in part and saved over; the grid then opens the saved
+  version, or the next layout, and warns.
+
+  When the schema changes: raise `LAYOUT_SCHEMA_VERSION`, add a step keyed by the version it starts
+  from, and add a test with a layout saved at the old version. A step works on plain JSON and must
+  not throw for anything the old schema allowed.
+
+  ```ts
+  export const MIGRATIONS = {
+    // Version 1 to 2: `header.label` became `header.text`.
+    1: (layout) => ({ ...layout, columns: mapValues(layout.columns, renameHeaderLabel) }),
+  };
+  ```
 
 Shared by every format editor: `formatNumber` (style, decimals, separators, K/M/B scale,
 parentheses, prefix and suffix) and the presets (`TEMPLATES`, `TEXT_COLORS`, `FILL_COLORS`,

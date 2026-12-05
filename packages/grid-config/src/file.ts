@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { layoutSchema, type Layout } from './layout';
+import { migrateLayout } from './migrations';
 
 /**
  * A `.gridlayout.json` file: one or more layouts of one grid, exported to share. Plain JSON that
@@ -51,7 +52,16 @@ export const layoutFileSchema: z.ZodType<LayoutFile> = z.strictObject({
 
 /** Checks a layout file (already parsed from JSON). Throws a `ZodError` when invalid. */
 export function parseLayoutFile(input: unknown): LayoutFile {
-  return layoutFileSchema.parse(input);
+  return layoutFileSchema.parse(migrateFile(input));
+}
+
+/** The file with each layout, and each saved version of it, brought up to the current schema. */
+function migrateFile(input: unknown): unknown {
+  const file = input as { layouts?: unknown };
+  if (!Array.isArray(file?.layouts)) return input;
+  const entry = (e: { layout?: unknown; history?: unknown }) =>
+    typeof e !== 'object' || !e ? e : { ...e, layout: migrateLayout(e.layout), ...(Array.isArray(e.history) && { history: e.history.map((h) => (typeof h === 'object' && h ? { ...h, layout: migrateLayout(h.layout) } : h)) }) };
+  return { ...file, layouts: file.layouts.map(entry) };
 }
 
 export function makeLayoutFile(grid: string, layouts: LayoutFileEntry[], now = new Date()): LayoutFile {

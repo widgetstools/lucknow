@@ -1,0 +1,65 @@
+{
+  "name": "grid-studio",
+  "displayName": "Grid Studio",
+  "description": "Lets Copilot edit your AG Grid layouts: seed.json, .gridlayout.json files and the dev grids running now. Checks those files as you type.",
+  "version": "0.1.0",
+  "publisher": "widgetstools",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": {
+    "vscode": "^1.101.0"
+  },
+  "categories": [
+    "AI",
+    "Other"
+  ],
+  "main": "./dist/extension.cjs",
+  "activationEvents": [
+    "workspaceContains:**/seed.json",
+    "workspaceContains:**/*.seed.json",
+    "workspaceContains:**/*.gridlayout.json"
+  ],
+  "contributes": {
+    "mcpServerDefinitionProviders": [
+      {
+        "id": "grid-studio",
+        "label": "Grid Studio"
+      }
+    ],
+    "jsonValidation": [
+      {
+        "fileMatch": [
+          "seed.json",
+          "*.seed.json"
+        ],
+        "url": "./dist/seed.schema.json"
+      },
+      {
+        "fileMatch": "*.gridlayout.json",
+        "url": "./dist/layouts.schema.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "gridStudio.openInGrid",
+        "title": "Open in grid",
+        "category": "Grid Studio"
+      }
+    ],
+    "configuration": {
+      "title": "Grid Studio",
+      "properties": {
+        "gridStudio.port": {
+          "type": "number",
+          "default": 7457,
+          "description": "Port dev grids connect to on 127.0.0.1."
+        },
+        "gridStudio.origins": {
+          "type": "string",
+          "default": "",
+          "description": "Pages allowed to connect, comma-separated (http://localhost:*). Empty allows any localhost page."
+        }
+      }
+    }
+  }
+}

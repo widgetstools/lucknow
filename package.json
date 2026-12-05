@@ -6,10 +6,11 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run build -w @widgetstools/grid-config && npm run build -w @widgetstools/design-system && npm run build -w @widgetstools/datagrid && npm run build -w @widgetstools/datagrid-studio",
+    "build": "npm run build -w @widgetstools/grid-config && npm run build -w @widgetstools/grid-mcp && npm run build -w @widgetstools/grid-assistant && npm run build -w @widgetstools/design-system && npm run build -w @widgetstools/datagrid && npm run build -w @widgetstools/datagrid-studio",
     "test": "npm run test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "dev:datagrid": "npm run dev -w @widgetstools/datagrid",
-    "dev:design-system": "npm run dev -w @widgetstools/design-system"
+    "dev:design-system": "npm run dev -w @widgetstools/design-system",
+    "check:budgets": "node scripts/check-budgets.mjs"
   }
 }

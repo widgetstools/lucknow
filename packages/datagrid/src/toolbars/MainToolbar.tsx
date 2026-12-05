@@ -16,7 +16,7 @@ const readOpenPanel = (api: GridApi) =>
 
 /** Title, row count, saved layouts, the alerts bell, column and filter panels, column sizing, layout reset and export. */
 export const MainToolbar = memo(function MainToolbar({ title }: { title?: ReactNode }) {
-  const { api, exportFileName, openInspector } = useDataGrid();
+  const { api, exportFileName, openInspector, openAssistant } = useDataGrid();
   // Rows only change count when row data does (not on sorting, scrolling or cell updates).
   const rows = useGridState(api, ['rowDataUpdated'], readRows, 0);
   const openPanel = useGridState(api, ['toolPanelVisibleChanged'], readOpenPanel, null);
@@ -86,6 +86,15 @@ export const MainToolbar = memo(function MainToolbar({ title }: { title?: ReactN
             onClick={() => openInspector(undefined, { section: 'options' })}
             disabled={!api}
           />
+          {openAssistant && (
+            <ToolbarButton
+              label="Ask"
+              title={`Ask the assistant for changes in words (${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘J' : 'Ctrl+J'})`}
+              icon={<Icons.wand />}
+              onClick={() => openAssistant()}
+              disabled={!api}
+            />
+          )}
           <ToolbarSeparator />
         </>
       )}

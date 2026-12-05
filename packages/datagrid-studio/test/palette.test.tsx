@@ -1,6 +1,6 @@
 import { LayoutController } from '@widgetstools/grid-config';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { CommandPalette, type StudioRequest } from '../src';
 
@@ -33,7 +33,7 @@ function setup() {
 }
 
 describe('Command palette', () => {
-  it('lists undo, the grid’s actions, the focused column’s and what it opens, and runs one with Enter', () => {
+  it('lists undo, the grid’s actions, the focused column’s and what it opens, and runs one with Enter', async () => {
     const p = setup();
     expect(p.options()).toEqual([
       expect.stringMatching(/^Undo Price: header text “Px”/),
@@ -54,18 +54,19 @@ describe('Command palette', () => {
     expect(screen.queryByText('Alerts')).toBeNull();
     fireEvent.keyDown(p.search, { key: 'ArrowDown' });
     fireEvent.keyDown(p.search, { key: 'Enter' });
-    expect(p.ran).toEqual(['autosize']);
+    // The palette closes at once; the item runs once it has given focus back.
     expect(p.closed()).toBe(1);
+    await vi.waitFor(() => expect(p.ran).toEqual(['autosize']));
   });
 
-  it('finds a column’s settings by its label or its own name, and applies them as layout operations', () => {
+  it('finds a column’s settings by its label or its own name, and applies them as layout operations', async () => {
     const p = setup();
     p.type('currency px');
     expect(p.options()).toEqual(['Format Px as currency']);
     p.type('bold price');
     expect(p.options()[0]).toBe('Bold Px');
     fireEvent.keyDown(p.search, { key: 'Enter' });
-    expect(p.controller.layout.columns.price?.format).toEqual({ bold: true });
+    await vi.waitFor(() => expect(p.controller.layout.columns.price?.format).toEqual({ bold: true }));
     expect(p.controller.undoLabel).toMatch(/Px|price/i);
     // Numbers only for number columns.
     p.type('currency symbol');
@@ -73,7 +74,7 @@ describe('Command palette', () => {
     expect(screen.getByText(/Nothing matches/)).toBeTruthy();
   });
 
-  it('moves with the arrow keys, and opens the options panel at an option', () => {
+  it('moves with the arrow keys, and opens the options panel at an option', async () => {
     const p = setup();
     p.type('row height');
     const all = p.options();
@@ -83,14 +84,14 @@ describe('Command palette', () => {
     expect(screen.getAllByRole('option')[1]!.getAttribute('aria-selected')).toBe('true');
     fireEvent.keyDown(p.search, { key: 'ArrowUp' });
     fireEvent.click(screen.getAllByRole('option')[0]!);
-    expect(p.opened).toEqual([['price', { section: 'options', item: 'rowHeight' }]]);
+    await vi.waitFor(() => expect(p.opened).toEqual([['price', { section: 'options', item: 'rowHeight' }]]));
   });
 
-  it('offers undo with what it undoes', () => {
+  it('offers undo with what it undoes', async () => {
     const p = setup();
     p.type('undo');
     expect(p.options()[0]).toMatch(/^Undo Price: header text “Px”/);
     fireEvent.keyDown(p.search, { key: 'Enter' });
-    expect(p.controller.layout.columns.price).toBeUndefined();
+    await vi.waitFor(() => expect(p.controller.layout.columns.price).toBeUndefined());
   });
 });

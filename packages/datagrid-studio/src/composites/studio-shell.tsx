@@ -6,8 +6,10 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../ui/sheet';
 /**
  * The studio's frame: a sheet over the right edge of the grid with a docked editor, and, when
  * `list` is given, a list pane beside it (every column, later every rule or alert). Escape in a
- * text field or expression puts the text back (or closes completions) rather than closing; the
- * next Escape closes.
+ * field with text, or in an expression, puts the text back, leaves the field or closes
+ * completions rather than closing; the next Escape closes. Focus goes to the editor's active tab,
+ * else the field marked `data-autofocus`, else the first field or control. (Not `autoFocus`: it
+ * takes focus before the sheet notes where to give it back when it closes.)
  */
 export function StudioShell({
   label,
@@ -34,11 +36,23 @@ export function StudioShell({
           // Land on the editor's active tab rather than the first button.
           e.preventDefault();
           const root = e.currentTarget as HTMLElement | null;
-          requestAnimationFrame(() => root?.querySelector<HTMLElement>('[role="tab"][data-state="active"]')?.focus());
+          requestAnimationFrame(() => {
+            if (!root || root.contains(document.activeElement)) return;
+            const target =
+              root.querySelector<HTMLElement>('[role="tab"][data-state="active"]') ??
+              root.querySelector<HTMLElement>('[data-autofocus]') ??
+              root.querySelector<HTMLElement>('input:not(:disabled), textarea:not(:disabled), button:not(:disabled)');
+            target?.focus();
+          });
         }}
         onEscapeKeyDown={(e) => {
           const target = e.target as HTMLElement;
-          if (target.matches('input, textarea')) e.preventDefault();
+          // A field with text in it takes the first Escape (CommitInput puts its text back; others
+          // leave the field). An empty field doesn't, so the panel closes at once.
+          if (target.matches('input, textarea') && (target as HTMLInputElement).value) {
+            e.preventDefault();
+            if (!target.hasAttribute('data-commit')) target.blur();
+          }
           // In the expression editor, Escape closes its completions, then leaves it; the next one closes.
           if (target.closest('.cm-editor')) {
             e.preventDefault();

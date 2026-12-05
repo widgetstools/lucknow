@@ -161,6 +161,8 @@ The custom toolbar appears only when there are children, and `toolbars={{ custom
 | `layoutStorage` | `LayoutStore \| false` | IndexedDB | Where layouts are kept; `false` keeps them in memory. Read once. |
 | `studio` | `() => Promise<StudioModule>` | — | Turns on Grid Studio, loaded the first time it opens: `studio={() => import('@widgetstools/datagrid-studio')}`. Read once. |
 | `onGridReady` | `(api: GridApi) => void` | | Called with the grid API: the way to drive the grid. Called again when a grid option that only applies at creation makes the grid again. |
+| `bridge` | `() => Promise<{ connectBridge }>` | — | Development only: connects the grid to Grid Studio's MCP server, so Copilot or Claude Code can read it and change its layout. Pass it behind `import.meta.env.DEV` (see below). Needs `gridId`. Read once. |
+| `assistant` | `{ url, holdBack?, sample?, headers? }` | — | Turns on the assistant (**Ask**, ⌘J): the endpoint the app mounts with `@widgetstools/grid-assistant`, column ids never shared, sample rows per request (50), and headers such as the app's auth token. Needs a studio that exports `AssistantPanel`. Read once. |
 | `onAlert` | `(notice: AlertNotice) => void` | | Called for each alert that fires and each warning a check raises on an edit, for sound, desktop notifications or a log. Read once. |
 | `className`, `style` | | | Applied to the root element. |
 
@@ -440,6 +442,60 @@ and a flood of 200 alerts: a few toasts, 200 on the bell, and pause.
 `test/visual/views.test.tsx` checks a pill's live count and one-click filter on 2,000 rows, leave-out
 and delete rules on live updates, and typed filters saved as a pill.
 
+## Copilot and Claude Code (development)
+
+`@widgetstools/grid-mcp` is an MCP server that edits layouts in `seed.json` and `.gridlayout.json`
+files, and changes the grids of an app running in development. To let it reach a grid, pass `bridge`
+in development only:
+
+```tsx
+<DataGrid gridId="orders-blotter" bridge={import.meta.env.DEV ? () => import('@widgetstools/datagrid/bridge') : undefined} />
+```
+
+The grid connects to `ws://127.0.0.1:7457` and keeps trying while the server is not running. It sends
+its columns, row count and layout. It answers expression checks with how many rows match, and
+requests for sample rows. Operations from an MCP client are checked one by one; a bad one changes
+nothing. Good ones show at once, with a bar above the grid: "claude-code changed this layout:
+Notional cells: bold" with **Reject** (puts the layout back) and **Apply** (keeps the changes as
+unsaved changes). Nothing is saved until the person saves the layout. The connection outlives the
+grid being recreated, so the draft does too.
+
+The bridge is a separate entry (`dist/bridge.js`), so it is in a production bundle only if the app
+imports it there. `npm run build` ends with `scripts/check-bridge.mjs`, which fails the build if the
+bridge's code turns up in any other file of `dist/`.
+
+## The assistant
+
+**Ask** on the main toolbar, or **⌘J** (Ctrl+J) in the grid, opens a sheet where people ask for
+changes in words: "show Notional in millions", "make big sells stand out", "alert when Price
+jumps". The answer streams in, and a set of changes previews in the grid at once as one undo step,
+each change with a checkbox: unticking takes it out of the preview, **Apply N changes** keeps the
+ticked ones as unsaved changes, **Discard** puts the layout back as it was, with nothing to undo.
+Changes that take something away (a rule, an alert, a column's format) ask again before Apply. The
+command palette offers "Ask the assistant: “…”" for anything typed into it.
+
+"Why does this row look like this?" is answered in the grid, without the model: the rules that hold
+for the focused row, with the values they read.
+
+The model runs on the app's server, so its API key never reaches the browser. Mount the endpoint
+from `@widgetstools/grid-assistant` and point the grid at it:
+
+```ts
+// server
+import { createAssistant, toNodeHandler } from '@widgetstools/grid-assistant';
+app.post('/api/grid-assistant', requireSignIn, toNodeHandler(createAssistant()));
+```
+
+```tsx
+<DataGrid gridId="orders" studio={() => import('@widgetstools/datagrid-studio')} assistant={{ url: '/api/grid-assistant', holdBack: ['account'] }} />
+```
+
+Each request carries the columns with a summary of their values (smallest, largest and mean, or
+the most common values), the layout, and 50 sample rows. Columns in `holdBack` are left out of all
+three; the sheet says which ones ("Account is held back by this app"). The demo's dev server mounts
+the endpoint at `/api/grid-assistant` (see `vite.config.ts`); it needs credentials in the
+environment: `ant auth login`, or `ANTHROPIC_API_KEY`.
+
 ## Grid options and the command palette
 
 **Grid options** on the main toolbar opens a drawer with every current AG Grid option (337 for 36.2), with
@@ -547,6 +603,26 @@ callback replaces ours).
 - Layouts: `LayoutMenu`, `LayoutSession` (on `useDataGrid().layouts`), `LayoutStore`, `applyGridState`
 - The format presets: `TEMPLATES`, `TEXT_COLORS`, `FILL_COLORS`, `BORDERS`, `FONT_SIZES`, `NUMBER_STYLES`, `autoFormat`
 - `ToolbarMenu`, `MenuItem`, `MenuLabel`, `MenuSeparator`: a toolbar button with a dropdown menu, for your own toolbars
+- The assistant: `AssistantSettings` (the `assistant` prop), `gridContext`, `starters`, `explainFocusedRow`, `askAssistant`, and the `AssistantPanelProps` type
+- `@widgetstools/datagrid/bridge`: `connectBridge`, `BRIDGE_URL` and the `LiveDraft` and `BridgeTarget` types (development only)
+
+## Keyboard and screen readers
+
+Every control has a name a screen reader reads out, and each panel works from the keyboard alone:
+
+- ⌘I (Ctrl+I) opens the column sheet, ⌘K the command palette and ⌘J the assistant, while focus is in
+  the grid. Every other panel (the column list, rules, saved filters, alerts, calculated columns,
+  grid options) opens from the palette.
+- An open panel takes focus, and Tab moves around inside it without falling out to the grid or the
+  browser.
+- Escape closes the panel and puts focus back on the cell it was opened from. Escape closes what is
+  on top first: a tooltip, the expression editor's completions, a field's unsaved text. The next
+  Escape closes the panel.
+- The layout menu and its dialogs do the same, and give focus back to the Layout button.
+
+Colours meet WCAG AA contrast (4.5:1 for text) in light and dark. `test/visual/a11y.test.tsx` holds
+all of this: it opens every panel by keyboard, walks it with Tab, closes it with Escape, and runs
+axe-core's WCAG 2.1 A and AA rules over it.
 
 ## Develop
 
@@ -577,6 +653,11 @@ what unit tests can't, such as an AG Grid upgrade moving header markup or a them
 grid lines. Playwright's Chromium must be installed once (`npx playwright install chromium-headless-shell`),
 or point `PLAYWRIGHT_CHROMIUM_EXECUTABLE` at another local build. After a visual change you mean to
 make, run `npm run test:visual:update`, look at the new images, and commit them with the change.
+
+The visual project also holds the performance budgets (`test/visual/budgets.test.tsx`): price
+updates render no React, a layout with 60 columns and 20 rules loads in under 50 ms, and 50,000 rows
+with 20 rules and 5 calculated columns scroll at 60 fps. Its files run one at a time, so the timings
+have the browser to themselves.
 
 ```bash
 npm run typecheck

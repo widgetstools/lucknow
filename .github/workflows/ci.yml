@@ -1,0 +1,73 @@
+# Build, typecheck and test every package, then hold Grid Studio to its budgets: lines of source
+# per package, gzipped bundle sizes, what must load only when opened (scripts/check-budgets.mjs),
+# and, in the datagrid's browser tests, the timing budgets and the accessibility checks.
+#
+# On macOS: the reference screenshots are Chromium on macOS (*-chromium-darwin.png).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      eval:
+        description: Run the assistant eval against the Claude API too (billed; needs the ANTHROPIC_API_KEY secret)
+        type: boolean
+        default: false
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Install Chromium for the browser tests
+        run: npx playwright install chromium
+        working-directory: packages/datagrid
+      - run: npm run build
+      - run: npm run typecheck
+      - run: npm test
+      - name: Check line caps, bundle sizes and lazy loading
+        run: npm run check:budgets
+      - name: Keep the screenshots of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-diffs
+          path: |
+            packages/datagrid/test/visual/__screenshots__/
+            packages/datagrid/.vitest-attachments/
+          if-no-files-found: ignore
+
+  # The assistant against the real model: 166 cases, a few minutes, and billed. Only when asked.
+  eval:
+    if: github.event_name == 'workflow_dispatch' && inputs.eval
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build -w @widgetstools/grid-config && npm run build -w @widgetstools/grid-assistant
+      - run: npm run eval -w @widgetstools/grid-assistant
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-results
+          path: packages/grid-assistant/eval/results/
+          if-no-files-found: ignore

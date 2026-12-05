@@ -113,6 +113,28 @@ describe('layouts', () => {
     expect(second.session().controller.layout.columns.price?.format).toEqual({ underline: true });
   });
 
+  it('still opens when a stored layout was saved by a newer version of the app', async () => {
+    const store = freshStore();
+    const first = await boot(store);
+    await act(() => first.session().saveAs('Mine'));
+    const id = first.session().current!.id;
+    first.unmount();
+    const newer = { schemaVersion: 99, columns: {} } as never;
+
+    // Unsaved changes from a newer app: the saved version opens.
+    await store.putDraft(id, newer);
+    const second = await boot(store);
+    expect(second.session().current?.name).toBe('Mine');
+    expect(second.session().dirty).toBe(false);
+    second.unmount();
+
+    // The saved version itself from a newer app: the next layout opens.
+    await store.putDraft(id, undefined);
+    await store.saveVersion(id, newer);
+    const third = await boot(store);
+    expect(third.session().current?.name).toBe('Desk default');
+  });
+
   it('restores an earlier version as an undoable draft, and applies its column arrangement', async () => {
     const { session, api } = await boot(freshStore());
     await act(() => session().saveAs('Mine'));

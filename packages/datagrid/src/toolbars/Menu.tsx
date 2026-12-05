@@ -55,14 +55,20 @@ export function ToolbarMenu({ label, trigger, title, disabled, active, caret = t
     document.addEventListener('pointerdown', onPointer);
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', close);
-    menu.current?.querySelector<HTMLElement>('[aria-checked="true"], [aria-pressed="true"]')?.focus() ??
-      menu.current?.querySelector<HTMLElement>(ITEM_SELECTOR)?.focus();
     return () => {
       document.removeEventListener('pointerdown', onPointer);
       window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', close);
     };
   }, [open]);
+
+  // Focus goes to the current choice, else the first item, once the menu is placed: it is hidden
+  // until then, and a hidden element can't take focus.
+  const placed = open && !!pos;
+  useEffect(() => {
+    if (!placed) return;
+    (menu.current?.querySelector<HTMLElement>('[aria-checked="true"], [aria-pressed="true"]') ?? menu.current?.querySelector<HTMLElement>(ITEM_SELECTOR))?.focus();
+  }, [placed]);
 
   const onMenuKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Escape') {

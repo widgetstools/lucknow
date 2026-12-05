@@ -83,10 +83,10 @@ it('reprices 500 selected orders as one previewed, checked change, journalled an
   expect(performance.now() - t0).toBeLessThan(500);
   for (const i of [0, 250, 499]) expect(price(i)).toBe(+(before[i]! * 1.01).toPrecision(15));
   expect(price(500)).toBe(before[500]);
-  await expect.element(page.getByRole('button', { name: 'Edit history' })).toHaveTextContent('1 to undo');
+  await expect.element(page.getByRole('button', { name: /^Edit history/ })).toHaveTextContent('1 to undo');
 
   // The journal lists it as one entry of 500 cells.
-  await page.getByRole('button', { name: 'Edit history' }).click();
+  await page.getByRole('button', { name: /^Edit history/ }).click();
   await expect.poll(() => text('.wt-dg-history tbody')).toMatch(/^[\d:]+\s?[AP]?M?Edit barPrice × 1\.01500500 rows——Done/);
   await userEvent.keyboard('{Escape}');
 
@@ -94,7 +94,7 @@ it('reprices 500 selected orders as one previewed, checked change, journalled an
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => price(499)).toBe(before[499]);
   for (const i of [0, 250]) expect(price(i)).toBe(before[i]);
-  await page.getByRole('button', { name: 'Edit history' }).click();
+  await page.getByRole('button', { name: /^Edit history/ }).click();
   await expect.poll(() => text('.wt-dg-history tbody')).toContain('Undone');
 });
 
@@ -120,8 +120,8 @@ it('records typed edits and keys in one journal, and undoes them with the keyboa
   api().startEditingCell({ rowIndex: 2, colKey: 'price', key: '1' });
   await userEvent.keyboard('23{Enter}');
   await expect.poll(() => price(2)).toBe(123);
-  await expect.element(page.getByRole('button', { name: 'Edit history' })).toHaveTextContent('3 to undo');
-  await page.getByRole('button', { name: 'Edit history' }).click();
+  await expect.element(page.getByRole('button', { name: /^Edit history/ })).toHaveTextContent('3 to undo');
+  await page.getByRole('button', { name: /^Edit history/ }).click();
   await expect.poll(() => text('.wt-dg-history tbody')).toMatch(/CellPrice1ORD-000003.*ShortcutH × 1001ORD-000002.*Nudge\+ \+ 0\.011ORD-000001/);
   // Undo to the nudge: all three go.
   await page.getByRole('button', { name: /Undo to here: \+/ }).click();
