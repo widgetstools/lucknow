@@ -1,5 +1,5 @@
 import { diffLayouts, layoutFileName, type Layout, type LayoutDifference } from '@widgetstools/grid-config';
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 
 import { Icons } from '../icons';
 import { cx } from '../toolbars/Toolbar';
@@ -21,7 +21,26 @@ export function ago(ms: number, now = Date.now()): string {
   return day.format(ms);
 }
 
-/** A modal dialog on the native `<dialog>` element: focus stays inside, Escape and a click outside close it. */
+const TABBABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Tab from the last control goes to the first, and Shift+Tab from the first to the last. A modal
+ * `<dialog>` keeps focus off the page behind it, but Tab still walks out to the browser's own UI.
+ */
+function wrapTab(e: KeyboardEvent<HTMLElement>) {
+  if (e.key !== 'Tab') return;
+  const stops = [...e.currentTarget.querySelectorAll<HTMLElement>(TABBABLE)].filter((el) => el.tabIndex >= 0 && el.getClientRects().length);
+  const first = stops[0];
+  const last = stops[stops.length - 1];
+  if (!first || !last) return;
+  const at = document.activeElement;
+  if (e.shiftKey ? at === first || !e.currentTarget.contains(at) : at === last) {
+    e.preventDefault();
+    (e.shiftKey ? last : first).focus();
+  }
+}
+
+/** A modal dialog on the native `<dialog>` element: Tab stays inside, Escape and a click outside close it. */
 function Dialog({
   title,
   description,
@@ -42,8 +61,15 @@ function Dialog({
   useEffect(() => {
     const el = ref.current;
     if (!el || el.open) return;
+    // Taken away rather than closed, the dialog gives focus back itself: to what had it before, or
+    // to the layout button when that was an item in its menu, which has closed.
+    const active = document.activeElement as HTMLElement | null;
+    const before = !active || active === document.body || active.closest('[role="menu"]') ? el.closest('.wt-dg-layout')?.querySelector<HTMLElement>('button.wt-dg-layout-trigger') : active;
     if (typeof el.showModal === 'function') el.showModal();
     else el.setAttribute('open', '');
+    return () => {
+      if (before?.isConnected) requestAnimationFrame(() => before.focus());
+    };
   }, []);
   return (
     <dialog
@@ -51,6 +77,7 @@ function Dialog({
       className={cx('wt-dg-dialog', className)}
       aria-labelledby={titleId}
       onCancel={(e) => (e.preventDefault(), onClose())}
+      onKeyDown={wrapTab}
       onClick={(e) => e.target === ref.current && onClose()}
     >
       <div className="wt-dg-dialog-head">

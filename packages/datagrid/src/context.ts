@@ -28,6 +28,8 @@ export interface DataGridContextValue<TData = any> {
    * a group or the column list; `null` when the grid has no `studio`.
    */
   openInspector: ((colId?: string, request?: StudioRequest) => void) | null;
+  /** Opens the assistant, with words to send at once; `null` without the `assistant` prop. */
+  openAssistant: ((prompt?: string) => void) | null;
   /** File name for exports, read from the latest `exportFileName` prop. */
   readonly exportFileName: string;
 }

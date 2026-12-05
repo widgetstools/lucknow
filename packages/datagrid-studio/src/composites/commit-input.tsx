@@ -13,6 +13,7 @@ export function CommitInput({ value, onCommit, ...props }: { value: string; onCo
   return (
     <Input
       {...props}
+      data-commit
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}

@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import { playwright } from '@vitest/browser-playwright';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vitest/config';
+import { defineConfig, type Plugin } from 'vitest/config';
 
 // One config for three jobs:
 //   vite        -> runs the demo in ./demo
@@ -11,9 +11,32 @@ import { defineConfig } from 'vitest/config';
 //   vitest      -> runs ./test in jsdom, and ./test/visual in headless Chromium (screenshots)
 const here = fileURLToPath(new URL('.', import.meta.url));
 
+/**
+ * The demo's assistant endpoint (POST /api/grid-assistant), on the dev server: the API key stays in
+ * Node, as it would on an app's server. Credentials come from the environment (ANTHROPIC_API_KEY,
+ * or `ant auth login`).
+ */
+const assistantEndpoint = (): Plugin => ({
+  name: 'grid-assistant',
+  configureServer(server) {
+    let handler: ((req: unknown, res: unknown) => Promise<void>) | undefined;
+    server.middlewares.use('/api/grid-assistant', async (req, res) => {
+      try {
+        if (!handler) {
+          const m = await server.ssrLoadModule(resolve(here, '../grid-assistant/src/index.ts'));
+          handler = m.toNodeHandler(m.createAssistant());
+        }
+        await handler!(req, res);
+      } catch (e) {
+        if (!res.headersSent) res.writeHead(500).end(`The assistant could not start: ${(e as Error).message}`);
+      }
+    });
+  },
+});
+
 export default defineConfig(({ command }) => ({
   // Tailwind is for the demo page only; the library's CSS is plain.
-  plugins: command === 'serve' ? [react(), tailwindcss()] : [react()],
+  plugins: command === 'serve' ? [react(), tailwindcss(), assistantEndpoint()] : [react()],
   root: command === 'serve' ? resolve(here, 'demo') : undefined,
   resolve: {
     // Use the design system's sources in the demo and tests, so it needs no build first.
@@ -38,9 +61,10 @@ export default defineConfig(({ command }) => ({
     emptyOutDir: true,
     sourcemap: true,
     lib: {
-      entry: resolve(here, 'src/index.ts'),
+      // The dev bridge is its own entry, loaded only behind import.meta.env.DEV (scripts/check-bridge.mjs).
+      entry: { datagrid: resolve(here, 'src/index.ts'), bridge: resolve(here, 'src/bridge.ts') },
       formats: ['es'],
-      fileName: 'datagrid',
+      fileName: (_format, name) => `${name}.js`,
       cssFileName: 'datagrid',
     },
     rollupOptions: {
@@ -60,6 +84,8 @@ export default defineConfig(({ command }) => ({
         test: {
           name: 'visual',
           include: ['test/visual/**/*.test.{ts,tsx}'],
+          // One file at a time: the timing budgets need the browser to themselves.
+          fileParallelism: false,
           browser: {
             enabled: true,
             headless: true,

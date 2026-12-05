@@ -166,8 +166,16 @@ export class LayoutSession {
     await this.flushDraft();
     const saved = await this.savedLayout(entry);
     const draft = await this.store?.getDraft(id);
+    try {
+      this.controller.load(saved, draft);
+    } catch (e) {
+      // Unsaved changes that no longer read (saved by a newer version of the app, or damaged):
+      // the saved version opens instead. A saved version that doesn't read throws.
+      if (draft === undefined) throw e;
+      console.warn(`Grid Studio: the unsaved changes to “${entry.name}” could not be read, so the saved version is open.`, e);
+      this.controller.load(saved);
+    }
     this.current = entry;
-    this.controller.load(saved, draft);
     await this.store?.setMeta(`current:${this.grid}`, id);
     this.emit();
   }
@@ -328,8 +336,15 @@ export class LayoutSession {
   private async openStartLayout(): Promise<void> {
     const last = await this.store?.getMeta<string>(`current:${this.grid}`);
     const seedDefault = this.seedGrid?.defaultLayout ? GLOBAL + this.seedGrid.defaultLayout : undefined;
-    const id = [last, this.defaultId, seedDefault, this.entries[0]?.id].find((c) => c && this.entries.some((e) => e.id === c));
-    if (id) await this.open(id);
+    const ids = [last, this.defaultId, seedDefault, ...this.entries.map((e) => e.id)].filter((c, i, all): c is string => !!c && all.indexOf(c) === i && this.entries.some((e) => e.id === c));
+    // A layout that can't be read (saved by a newer version of the app) is skipped, so the grid still opens.
+    for (const id of ids) {
+      try {
+        return await this.open(id);
+      } catch (e) {
+        console.warn(`Grid Studio: layout ${id} could not be opened.`, e);
+      }
+    }
   }
 
   private async savedLayout(entry: LayoutEntry): Promise<Layout> {

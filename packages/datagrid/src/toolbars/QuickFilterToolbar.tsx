@@ -44,7 +44,8 @@ export const QuickFilterToolbar = memo(function QuickFilterToolbar() {
     const el = input.current;
     if (!api || !el) return;
     const sync = () => {
-      if (document.activeElement === el) return;
+      // The grid fires filterChanged while it is being destroyed, when its options can no longer be read.
+      if (document.activeElement === el || api.isDestroyed()) return;
       const text = api.getGridOption('quickFilterText') ?? '';
       if (el.value !== text) el.value = text;
     };

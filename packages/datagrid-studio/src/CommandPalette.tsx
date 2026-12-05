@@ -28,10 +28,12 @@ export interface CommandPaletteProps {
   onOpen: (colId?: string, request?: StudioRequest) => void;
   /** Which studio panels the grid has. */
   panels: { rules: boolean; alerts: boolean; options: boolean };
+  /** Sends the words typed to the assistant, when the grid has one: always the last result. */
+  onAsk?: (prompt: string) => void;
   onClose: () => void;
 }
 
-type Group = 'Do it now' | 'Open' | 'Grid option';
+type Group = 'Do it now' | 'Open' | 'Grid option' | 'Ask';
 interface Item {
   id: string;
   group: Group;
@@ -43,7 +45,7 @@ interface Item {
   col?: string;
   run: () => void;
 }
-const LIMIT: Record<Group, number> = { 'Do it now': 8, Open: 6, 'Grid option': 8 };
+const LIMIT: Record<Group, number> = { 'Do it now': 8, Open: 6, 'Grid option': 8, Ask: 1 };
 const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
 /** A column as the grid shows it: its label from the layout, found by its own name too. */
@@ -171,7 +173,11 @@ export function CommandPalette(props: CommandPaletteProps) {
           .slice(0, LIMIT['Grid option'])
           .map((o) => ({ id: `option:${o.name}`, group: 'Grid option', label: o.name, hint: o.description, keywords: '', run: () => props.onOpen(colId, { section: 'options', item: o.name }) }))
       : [];
-    return [...pick('Do it now'), ...pick('Open'), ...(props.panels.options ? options : [])];
+    const ask: Item[] =
+      words.length && props.onAsk
+        ? [{ id: 'ask', group: 'Ask', label: `Ask the assistant: “${query.trim()}”`, keywords: '', shortcut: MAC ? '⌘J' : 'Ctrl+J', run: () => props.onAsk!(query.trim()) }]
+        : [];
+    return [...pick('Do it now'), ...pick('Open'), ...(props.panels.options ? options : []), ...ask];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, query, colId]);
 
@@ -183,10 +189,20 @@ export function CommandPalette(props: CommandPaletteProps) {
     list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView?.({ block: 'nearest' });
   }, [active]);
 
+  // The item runs once the palette has closed and given focus back to the grid, so a panel it opens
+  // takes focus from the grid and gives it back there when it closes.
+  const pending = useRef<Item | null>(null);
+  const runPending = () => {
+    const item = pending.current;
+    pending.current = null;
+    item?.run();
+  };
   const run = (item: Item | undefined) => {
     if (!item) return;
+    pending.current = item;
     onClose();
-    item.run();
+    // In case the palette is taken away without handing focus back.
+    setTimeout(runPending, 100);
   };
   const onKeyDown = (e: React.KeyboardEvent) => {
     const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
@@ -206,6 +222,7 @@ export function CommandPalette(props: CommandPaletteProps) {
         aria-label="Command palette"
         className="absolute left-1/2 top-12 z-40 flex max-h-[min(460px,calc(100%-64px))] w-[min(560px,calc(100%-32px))] -translate-x-1/2 flex-col overflow-hidden rounded-[var(--radius)] border border-border bg-popover text-popover-foreground shadow-2xl outline-none"
         onKeyDown={onKeyDown}
+        onCloseAutoFocus={() => queueMicrotask(runPending)}
       >
         <DialogPrimitive.Title className="sr-only">Command palette</DialogPrimitive.Title>
         <DialogPrimitive.Description className="sr-only">Type to find an action, a column setting or a grid option. Enter runs it.</DialogPrimitive.Description>

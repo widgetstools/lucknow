@@ -133,3 +133,6 @@ export { findTemplate, mergeFormats, resolveFormat, templateIdFor } from './temp
 export * from './expr';
 export { EDIT_OPS, EDIT_SYMBOLS, applyEdit, describeEdit, parseAmount, type EditOp } from './edits';
 export { filterModelExpression, filterModelText, parseFilterText, type FilterKind, type FilterModel, type FilterParse } from './filters';
+export { layoutFileJsonSchema, layoutJsonSchema, opsJsonSchema, seedJsonSchema } from './jsonSchema';
+export { checkProposal, expressionColumns, isRemoval, removals, type AssistantColumn, type AssistantContext, type AssistantEvent, type AssistantHistory, type AssistantRequest, type Proposal, type RowExplanation } from './assistant';
+export { LayoutVersionError, MIGRATIONS, migrateLayout, type Migration } from './migrations';

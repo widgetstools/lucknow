@@ -1,0 +1,36 @@
+{
+  "name": "@widgetstools/grid-mcp",
+  "version": "0.1.0",
+  "description": "Grid Studio's MCP server: edits seed.json and layout files with typed operations, and drives a running dev grid over a localhost bridge. Development only.",
+  "type": "module",
+  "bin": {
+    "grid-mcp": "./dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "build:vscode": "cd vscode && rolldown -c rolldown.config.mjs && node dist/server.mjs schema seed > dist/seed.schema.json && node dist/server.mjs schema layouts > dist/layouts.schema.json",
+    "package:vscode": "npm run build:vscode && cd vscode && vsce package --no-dependencies -o grid-studio.vsix",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "publishConfig": {
+    "access": "restricted"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@widgetstools/grid-config": "0.1.0",
+    "jsonc-parser": "^3.3.1",
+    "ws": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "@types/vscode": "^1.146.0",
+    "@types/ws": "^8.18.2",
+    "ajv": "^8.20.0"
+  }
+}

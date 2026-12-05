@@ -169,7 +169,8 @@ export const colors: Record<ColorScheme, SemanticColors> = {
     secondary: n[100],
     'secondary-foreground': n[900],
     muted: n[100],
-    'muted-foreground': n[500],
+    // 600, not 500: muted text needs 4.5:1 on the light greys it sits on (WCAG AA).
+    'muted-foreground': n[600],
     accent: n[100],
     'accent-foreground': n[900],
     destructive: r[600],
@@ -203,7 +204,8 @@ export const colors: Record<ColorScheme, SemanticColors> = {
     'warning-foreground': n[975],
     info: az[600],
     'info-foreground': n[25],
-    positive: g[600],
+    // 700: green text needs 4.5:1 on white; 600 has 3.6:1.
+    positive: g[700],
     negative: r[600],
     'positive-muted': 'oklch(0.6 0.15 160 / 12%)',
     'negative-muted': 'oklch(0.58 0.22 20 / 11%)',

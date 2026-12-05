@@ -17,6 +17,8 @@ import './styles.css';
 
 // Grid Studio loads the first time the inspector opens.
 const loadStudio = () => import('@widgetstools/datagrid-studio');
+// Development only: lets Copilot or Claude Code (through @widgetstools/grid-mcp) drive the grids.
+const bridge = import.meta.env.DEV ? () => import('../src/bridge') : undefined;
 
 const nf = new Intl.NumberFormat();
 
@@ -117,8 +119,10 @@ function App() {
         <DataGrid<Order>
           title="Orders"
           gridId="orders-blotter"
+          assistant={{ url: '/api/grid-assistant', holdBack: ['account'] }}
           seed={seed}
           studio={loadStudio}
+          bridge={bridge}
           gridOptions={gridOptions}
           customToolbarLabel="Live prices"
           licenseKey={import.meta.env.VITE_AG_GRID_LICENSE_KEY}
@@ -134,6 +138,7 @@ function App() {
           gridId="order-fills"
           seed={seed}
           studio={loadStudio}
+          bridge={bridge}
           gridOptions={fillOptions}
           toolbars={{ format: false, edit: false }}
           licenseKey={import.meta.env.VITE_AG_GRID_LICENSE_KEY}

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { parse } from './expr/syntax';
+import { migrateLayout } from './migrations';
 import { EDIT_OPS, type EditOp } from './edits';
 import { optionIssue } from './options/check';
 import { columnFormatSchema, cssColor, textFormatSchema, valueFormatSchema, type ColumnFormat, type TextFormat, type ValueFormat } from './format';
@@ -554,11 +555,12 @@ export function pickLayoutState(state: Record<string, unknown>): LayoutGridState
 export const emptyLayout = (): Layout => ({ schemaVersion: LAYOUT_SCHEMA_VERSION, columns: {} });
 
 /**
- * Checks a layout from outside the app (a file, an MCP client, the assistant) and returns it typed.
- * Throws a `ZodError` that says what is wrong and where.
+ * Checks a layout from outside the app (storage, a file, an MCP client, the assistant) and returns
+ * it typed, after bringing an older one up to the current schema (`migrateLayout`). Throws a
+ * `ZodError` that says what is wrong and where, or a `LayoutVersionError` for a newer layout.
  */
 export function parseLayout(input: unknown): Layout {
-  return layoutSchema.parse(input);
+  return layoutSchema.parse(migrateLayout(input));
 }
 
 /** The ids of columns whose settings differ between two layouts, by identity. */
